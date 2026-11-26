@@ -62,6 +62,15 @@ One fixed IP makes three other controls possible.
 The Kapsule API ACL allows that IP instead of every node, and an egress allowlist (#180) can later restrict where the traffic goes.
 A customer can also allow that one IP in its own firewall, so that Dagster can read from a source system behind that firewall.
 
+The fixed IP has one cost.
+Registries count anonymous pulls per source IP, so all nodes of an environment share one Docker Hub rate limit.
+We also considered a public IP per node behind a security group, which spreads the pulls over the nodes and needs no mirror.
+We keep the fixed IP, because a per-node IP would make the API ACL allow every Scaleway range, so a leaked kubeconfig token would work from any Scaleway VM.
+The rate limit has a small effect.
+The project images come from the hub registry, and the platform images come from ghcr.io.
+Only a few third-party images come from Docker Hub, such as `postgres` and `busybox`.
+Until CI mirrors those images to ghcr.io, an authenticated Docker Hub pull secret raises the limit.
+
 Object Storage private access would keep lakehouse traffic on the private network.
 It is in private beta in `fr-par` only, so the buckets use the public endpoint until it reaches `nl-ams`.
 
@@ -75,11 +84,16 @@ We considered two places for Postgres in a spoke.
 2. Scaleway's managed database on the spoke's private network.
 
 Each spoke uses the managed database.
+This is a choice of the Scaleway reference deployment, and the SRDP core does not require it.
+The SRDP chart runs Postgres in the cluster by default.
+#123 replaces the Bitnami subchart with an SRDP template that runs the same Postgres image as Compose.
+The chart also accepts an external Postgres, and the Scaleway deployment uses that option.
+
+The Scaleway deployment uses the managed database, because the platform state then does not depend on the cluster.
 Issue #65 showed the risk of the in-cluster option.
 On a fresh install the subchart's default memory limit of 192 MiB stopped Postgres during startup, and Zitadel and both Dagster webservers failed with it.
 A larger limit fixes that one failure, but the database still shares nodes, memory and node pool changes with the apps that it serves.
-#65 concluded that Postgres must not run inside the application cluster.
-For kind, #123 replaces the Bitnami subchart with an SRDP template that runs the same Postgres image as Compose.
+The managed database also takes backups, restores and storage off the operators.
 
 The blueprint's `postgres` module gives the managed database these properties.
 
@@ -89,14 +103,14 @@ The blueprint's `postgres` module gives the managed database these properties.
 - The managed database only creates an admin user, so the setup Job creates one role per app (#132), and no workload gets the admin credentials.
 - Each app connects with its own role over TLS.
 
-In the cloud the chart turns the in-cluster Postgres off and points `global.postgresqlHost` at the private hostname of the managed database.
-Compose and kind keep a Postgres container next to the apps, because they are local setups without managed services.
+The values of the Scaleway deployment turn the in-cluster Postgres off and point `global.postgresqlHost` at the private hostname of the managed database.
+Compose and kind keep the default Postgres container next to the apps, because they are local setups without managed services.
 
 Dev also uses the managed database, because dev is identical to the stage design.
 The private connection, TLS and the roles are then proven in dev before stage and prod copy them.
 
 The managed database costs about €12 to €15 per month with storage, and it keeps running when the node pools are at zero.
-The in-cluster option costs nothing extra, but it would bring the failure of #65 to every environment.
+The in-cluster option costs nothing extra, but the platform state would then share the cluster with the apps, and the operators would own its backups.
 
 ### Figures
 
@@ -118,7 +132,9 @@ Red marks a single point of failure.
 - Good, because a separate state bucket and API key per environment means a mistake in dev cannot change prod.
 - Good, because dev is identical to stage, so every concept is proven before it reaches customer data.
 - Good, because Postgres runs outside the cluster, so a node failure or a memory limit in the cluster cannot stop the platform state.
+- Good, because the managed database is a value in the Scaleway deployment, so the SRDP chart keeps the in-cluster Postgres as its default for other deployments.
 - Bad, because the Public Gateway is a single point of failure for all outbound traffic, for the API path and for the lakehouse data.
+- Bad, because all nodes share one Docker Hub rate limit, until the third-party images are mirrored to ghcr.io.
 - Bad, because the gateway, the load balancers and the database keep running when the node pools are at zero, so switching dev off saves only about €20 to €40 per month.
 - Bad, because the lakehouse traffic leaves the private network until Object Storage private access is available in `nl-ams`.
 - Bad, because a compromise of the hub registry reaches every environment that pulls from it.
@@ -136,7 +152,7 @@ Production adds these items on top of the dev design.
 - Monitoring and a recreate runbook for the Public Gateway that keeps its IP.
 - The egress allowlist from #180.
 - Object Storage private access once it is available in `nl-ams`.
-- VPC peering between the hub and each spoke, when the hub gets a private service that the spokes need, such as a registry mirror. The trade-off is that the hub becomes a network path into every spoke, which weakens the ADR-0006 boundary.
+- VPC peering between the hub and each spoke, when the hub gets a private service that the spokes need. The trade-off is that the hub becomes a network path into every spoke, which weakens the ADR-0006 boundary.
 
 ### Customer data
 
@@ -156,6 +172,7 @@ Until then, dev and the demo run on CBS sample data only.
 ### One Project for all environments with public nodes
 
 - Good, because it is one OpenTofu root and the cheapest setup.
+- Good, because each node has its own Docker Hub rate limit.
 - Bad, because environments share IAM, so a dev key can change prod.
 - Bad, because every node has a public IP and accepts inbound traffic that only a security group filters.
 - Bad, because the outbound IPs change with the nodes, so the API ACL cannot name them.
