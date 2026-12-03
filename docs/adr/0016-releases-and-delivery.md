@@ -38,9 +38,30 @@ Chosen option: "The chart as OCI on ghcr.io", because one release then gives one
 
 - The core does not choose the delivery tool. A deployment installs the chart with `helm`, Flux, Argo CD or another tool.
 - A deployment pins an exact version.
-- The branches and tags of this repository are never a deploy trigger.
+- SRDP release tags and changes to the core are never a deploy trigger. A reference deployment in this repository deploys only through a reviewed change to its own leaves, as ADR-0017 decides.
 - kind installs the chart from the working tree with `just local-deploy`, so the chart stays testable without a registry.
 - Compose runs the working tree with `just docker-up`, or the images of a release with `just docker-up-release <version>`.
+
+### A release and the deployments
+
+The release contract of ADR-0017 joins the public surface that [ADR-0001](./0001-platform-architecture-and-distribution.md) puts under semantic versioning.
+That contract is the chart values, the Secrets with fixed names, the IngressClass `srdp-traefik` and the Service names `srdp-<component>`.
+A change that breaks the contract is a breaking change.
+While SRDP is below version 1.0, a breaking change bumps the minor version, and the release notes describe the migration.
+
+A contract test in the core renders the chart on every pull request.
+It fails when a name of the contract changes, so the core catches most breaks before a release candidate exists.
+
+The owners of a deployment test each release candidate before the release, for example on a stage environment.
+A failure there does not block the release by itself.
+The cause of the failure decides what happens.
+
+- A bug in the core gets a fix and a new release candidate, and the release waits.
+- A deliberate change of the contract ships as a breaking version with a migration note.
+- A deployment that uses something outside the contract fixes its own setup, and the release goes on.
+
+The CI of the core never deploys to a cloud environment, as [ADR-0015](./0015-operator-access.md) decides.
+A cloud outage or a fault in one deployment therefore cannot stop a release.
 
 ### Secrets
 
@@ -68,7 +89,10 @@ The core only reads Secrets with the fixed names, so it works with every secret 
 - Good, because one version identifies the chart and the images together.
 - Good, because the core works with any delivery tool.
 - Good, because a deployment only fills the external secrets.
+- Good, because a cloud outage or a fault in one deployment cannot stop an SRDP release.
+- Good, because the contract test catches most breaks of the contract before a release candidate exists.
 - Bad, because every release has one more artifact to build and publish.
+- Bad, because a release can ship while a reference deployment still fails, until its owners fix it.
 - Bad, because a deployment must change its pin for every new version, so a security fix only arrives when someone merges that change.
 - Bad, because the internal secrets live in the cluster or on the Compose host, so a deployment must back them up together with Postgres.
 
@@ -92,4 +116,4 @@ The core only reads Secrets with the fixed names, so it works with every secret 
 
 ## Related
 
-#69 (generate the platform secrets), #86 (plugin structure for deployment providers), #165 (credentials as files), [ADR-0001](./0001-platform-architecture-and-distribution.md) (platform architecture and distribution), [ADR-0015](./0015-operator-access.md) (CI of the core), [ADR-0017](./0017-core-platform-and-reference-deployments.md) (core and reference deployments), [ADR-0018](./0018-scaleway-reference-deployment.md) (Scaleway reference deployment).
+#69 (generate the platform secrets), #86 (plugin structure for deployment providers), #165 (credentials as files), [ADR-0001](./0001-platform-architecture-and-distribution.md) (platform architecture and distribution), [ADR-0015](./0015-operator-access.md) (CI of the core), [ADR-0017](./0017-core-platform-and-reference-deployments.md) (core and reference deployments), [ADR-0019](./0019-scaleway-reference-deployment.md) (Scaleway reference deployment).

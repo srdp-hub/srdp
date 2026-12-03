@@ -20,7 +20,7 @@ Every browser path goes through Zitadel, so a login loop or a broken Zitadel loc
 The core must stay safe when a deployment does that.
 
 This ADR records how the core handles ingress and login on both targets.
-[ADR-0018](./0018-scaleway-reference-deployment.md) records the private entry that the Scaleway reference deployment adds.
+[ADR-0019](./0019-scaleway-reference-deployment.md) records the private entry that the Scaleway reference deployment adds.
 
 ## Considered Options
 
@@ -38,7 +38,7 @@ Chosen option: "One Traefik and no route to the read-write Dagster", because eve
 - Every route of the chart sets `ingressClassName: srdp-traefik` explicitly.
 - The read-write Dagster has no route. On Kubernetes an operator opens it with `kubectl port-forward`.
 - On a Compose host the exposed webserver runs read-only through `docker-compose.prod.yml`, and operators use the Dagster CLI in the containers.
-- A browser route for operators is an option of a reference deployment, as ADR-0018 shows for Scaleway.
+- A browser route for operators is an option of a reference deployment, as ADR-0019 shows for Scaleway.
 
 ### What sits where
 
@@ -111,7 +111,7 @@ Two rules keep Zitadel itself recoverable.
 
 #60 and #69 decide how SRDP creates and restores the admin role.
 A separate issue covers the recovery of Zitadel itself, such as a changed master key or a restore from backup.
-A reference deployment adds its own fallback for each kind of login failure, as ADR-0018 shows for Scaleway.
+A reference deployment adds its own fallback for each kind of login failure, as ADR-0019 shows for Scaleway.
 
 ### Tests
 
@@ -153,4 +153,4 @@ The same test fails when a route points at the read-write Dagster webserver.
 
 ## Related
 
-#37 (demo), #60 (OIDC bootstrap), #69 (generate the platform secrets), #132 (catalog roles instead of the superuser), [ADR-0002](./0002-api-and-access-strategy.md) (Traefik and Zitadel at the edge), [ADR-0005](./0005-authorization-and-data-access.md) (role per route, read-only Dagster), [ADR-0008](./0008-identity-propagation-and-data-contracts.md) (the identity headers are hints), [ADR-0009](./0009-data-plane-credential-materialization.md) (scoped credentials), [ADR-0017](./0017-core-platform-and-reference-deployments.md) (core and reference deployments), [ADR-0018](./0018-scaleway-reference-deployment.md) (Scaleway reference deployment).
+#37 (demo), #60 (OIDC bootstrap), #69 (generate the platform secrets), #132 (catalog roles instead of the superuser), [ADR-0002](./0002-api-and-access-strategy.md) (Traefik and Zitadel at the edge), [ADR-0005](./0005-authorization-and-data-access.md) (role per route, read-only Dagster), [ADR-0008](./0008-identity-propagation-and-data-contracts.md) (the identity headers are hints), [ADR-0009](./0009-data-plane-credential-materialization.md) (scoped credentials), [ADR-0017](./0017-core-platform-and-reference-deployments.md) (core and reference deployments), [ADR-0019](./0019-scaleway-reference-deployment.md) (Scaleway reference deployment).

@@ -23,7 +23,7 @@ This ADR holds all choices of the Scaleway reference deployment, in four parts.
 
 It builds on the core decisions in [ADR-0013](./0013-platform-state-and-network-needs.md) (platform state and network needs), [ADR-0014](./0014-ingress-and-login.md) (ingress and login), [ADR-0015](./0015-operator-access.md) (operator access) and [ADR-0016](./0016-releases-and-delivery.md) (releases and delivery).
 It only sets chart values and adds components next to the chart, as ADR-0017 requires.
-It moves to `srdp-hub/srdp-reference`.
+Its code moves to `reference-deployments/scaleway/` in this repository, as ADR-0017 decides.
 
 [ADR-0006](./0006-deployment-and-project-isolation-model.md) makes the deployment the isolation unit.
 On a cloud provider, that needs a network boundary per deployment that the provider enforces.
@@ -190,8 +190,9 @@ It exposes only `websecure`.
 - Each Traefik reads only the routes of its own class. This applies to Ingress objects and to Traefik's `IngressRoute` objects. The Zitadel route of the chart has no class, so only the public Traefik reads it.
 - Zitadel and the `/oauth2` routes of the public hostnames sit on the public Traefik, because the login must work from the internet.
 - The `/oauth2` routes of the operator hostnames sit on the private Traefik, because those hostnames resolve only on the mesh.
-- The deployment adds a NetworkPolicy that denies all incoming traffic in the namespace by default. Allow rules let the public Traefik reach only the public backends.
-- Only the private Traefik can reach the operator backends.
+- The NetworkPolicies of the core allow only the connections between SRDP workloads, as ADR-0013 decides. The public Traefik therefore reaches only the backends that the chart routes to.
+- The deployment adds one allow rule from the private Traefik to the read-write Dagster. Only the private Traefik can reach the operator backends.
+- The deployment also adds a NetworkPolicy that denies all other incoming traffic in the namespace, which covers its own components.
 - The operator hostnames sit under `ops.<domain>`, such as `dagster.ops.<domain>`.
 - Public DNS has explicit records for the public hostnames only, and no wildcard record.
 - Headscale's DNS serves the operator hostnames to the mesh, as part 3 describes.
@@ -200,7 +201,7 @@ It exposes only `websecure`.
 
 Two tests prove that routes are private by default.
 
-1. CI in the deployment repository renders the environment and fails when a route for an `ops.<domain>` hostname does not use the class `srdp-traefik-private`. The same test fails when one of the two values for the SRDP chart is missing.
+1. CI for `reference-deployments/scaleway/` renders the environment and fails when a route for an `ops.<domain>` hostname does not use the class `srdp-traefik-private`. The same test fails when one of the two values for the SRDP chart is missing.
 2. `curl --resolve dagster.ops.<domain>:443:<public LB IP> https://dagster.ops.<domain>/` must return 404.
 
 The first test runs on every pull request without a cluster.
@@ -248,7 +249,7 @@ ADR-0014 keeps operator access independent of Zitadel, and this deployment adds 
 - Zitadel itself is down. Operators reach the read-write Dagster and the other tools with `kubectl port-forward` over the mesh, which skips the login. Zitadel recovers from the backups of the managed database, as part 1 describes, and from the backup of its master key, as part 4 describes.
 - Headscale or the mesh router is down. The break-glass `/32` in the API ACL gives one operator `kubectl` access, as part 3 describes.
 
-A runbook in the deployment repository describes each fallback.
+A runbook in `reference-deployments/scaleway/` describes each fallback.
 Dev tests every fallback before stage and prod exist.
 
 #### Figure
@@ -306,7 +307,7 @@ Operators run `tailscale set --accept-routes --accept-dns` after they join.
 #### Infrastructure changes and Atlantis
 
 The CI of the core holds no cloud or cluster credentials, as ADR-0015 decides.
-The CI of the deployment repository follows the same rule.
+The CI for `reference-deployments/scaleway/` follows the same rule.
 It only runs checks that need no cloud access, such as `tofu fmt`, `tofu validate` and the linters.
 The CI runner module in the blueprint stays unused.
 Changes inside the cluster reach it through Flux, which pulls from Git, as part 4 describes.
@@ -320,8 +321,9 @@ An operator can also apply a branch that never merges, and then the environment 
 
 Atlantis is the planned next step, and it must run before stage and production exist.
 It runs `tofu plan` for every approved pull request that changes the OpenTofu code, posts the plan as a comment, and applies it before the merge.
-Atlantis belongs to the deployment repository `srdp-hub/srdp-reference`, as ADR-0017 decides.
-It only sees pull requests of that repository, so pull requests to the SRDP core never reach a machine with cloud keys.
+Atlantis belongs to the Scaleway reference deployment, as ADR-0017 decides.
+It receives the webhooks of this repository, and it acts only on `reference-deployments/scaleway/`.
+The Atlantis config lists only the projects in that folder, so a pull request that only changes the core triggers no plan.
 Atlantis can move to the core later, when more reference deployments need the same setup.
 
 The common pattern runs plan and apply in GitHub Actions with short-lived credentials.
@@ -330,8 +332,10 @@ Scaleway IAM documents no way to trust that token, and its identity federation o
 So the pipeline needs long-lived API keys, and those keys must stay on a machine that we control.
 If Scaleway adds OIDC federation for workloads, we reconsider GitHub Actions with environment approvals.
 
-The deployment repository is public, and a plan runs code from the pull request, such as an external data source or a provider.
+This repository is public, and a plan runs code from the pull request, such as an external data source or a provider.
 These rules keep the cloud keys away from GitHub and from code that nobody has reviewed.
+
+- `CODEOWNERS` names the owners of `reference-deployments/scaleway/`, and branch protection on `main` requires their review. The approval of a core maintainer alone does not let Atlantis plan or apply.
 
 - Atlantis runs on a VM in the hub. GitHub only sends it webhooks, signed with a shared secret, and holds no Scaleway key.
 - The Atlantis VM has its own public IP, because GitHub must reach the webhook and the hub has no Public Gateway.
@@ -362,7 +366,7 @@ Red marks Headscale, the router and the gateway as single points of failure.
 
 ### Part 4: GitOps with Flux
 
-Chosen option: "Flux in each cluster", because Git then shows what runs in every environment, a deploy needs no credentials outside the cluster, and a change only reaches prod through a release tag of the deployment repository.
+Chosen option: "Flux in each cluster", because Git then shows what runs in every environment, a deploy needs no credentials outside the cluster, and a change only reaches prod through a reviewed pull request that changes the prod leaf.
 
 The SRDP chart must reach the Kapsule cluster of every cloud environment.
 Later, stage and prod must run a chart version that dev has already proven.
@@ -387,7 +391,7 @@ The tree follows the layout that #38 agreed on.
 - `clusters/<cloud>/<env>` is the leaf of one cluster. It holds the ClusterSecretStore, the ExternalSecrets, the values of that environment and its chart version pin.
 
 No leaf refers to another leaf, so each environment upgrades on its own.
-The paths change when the tree moves to the deployment repository, and the structure stays the same.
+The paths change when the tree moves to `reference-deployments/`, and the structure stays the same.
 
 #### The chart and the images
 
@@ -427,28 +431,26 @@ They go to Secret Manager anyway, because one path for all values is simpler tha
 
 #### Which version each environment runs
 
-Two versions decide what runs in an environment.
-
-The SRDP version is pinned in each leaf, like a dependency that the deployment imports.
-It sets the chart and the platform images together.
+Each leaf pins one exact SRDP version, like a dependency that the deployment imports.
+The pin sets the chart and the platform images together.
 A new SRDP release reaches a leaf only through a reviewed pull request that changes the pin, and Renovate can open these pull requests.
-The branches and tags of the SRDP repository never trigger a deploy, as ADR-0017 decides.
+SRDP release tags and changes to the core never trigger a deploy, as ADR-0017 decides.
 
-The version of the deployment repository decides which leaves and values reach which environment.
-Each environment follows its own Git reference of the deployment repository.
+Flux in every environment follows `main` of this repository and reconciles only the leaf of its environment.
+A merged change to a leaf is a deploy to that environment, and a change to another leaf leaves it alone.
+This deployment has no tags of its own, because the tags of this repository are SRDP releases.
 
-- Dev follows `main`, so a merge is a deploy to dev. Dev is the staging environment for every change.
-- Stage follows the highest tag with `ref.semver`, and that includes release candidates such as `v0.4.0-rc.1`.
-- Prod follows the highest release tag with `ref.semver`, such as `v0.4.0`. It ignores release candidates.
+- Dev gets every change first, and it is the staging environment for every change.
+- A promotion to stage is a pull request that copies the proven pin and values from the dev leaf to the stage leaf.
+- A promotion to prod is a pull request that copies them from the stage leaf to the prod leaf.
+- Dev and stage can pin a release candidate, such as `v0.4.0-rc.1`, so the owners test it before the SRDP release, as ADR-0016 describes. Prod pins only releases.
 
-The tags of the deployment repository have their own version numbers, separate from the SRDP versions.
+`CODEOWNERS` names the owners of the prod leaf, and branch protection on `main` requires their review for every change to it.
+That review takes the role that a tag ruleset would have.
+A change to a shared base reaches every environment at once, so the bases get the same owners as the prod leaf.
+An operator tests such a change on dev first, by pointing dev's Flux at the PR branch with the `git_branch` variable, and points it back after the check.
 A pull request that changes a leaf says how to roll back, which is a revert of the pull request.
-To test a change before the merge, an operator can point dev's Flux at the PR branch with the `git_branch` variable, and point it back after the check.
-A tag fixes the SRDP pin and the values of stage and prod together.
-A change to the prod leaf on `main` waits for the next release tag.
-A repository ruleset limits who can create `v*` tags, because a release tag is a deploy to prod.
-To roll back prod, a maintainer reverts the change on `main` and creates a new patch tag, because Flux always takes the highest tag.
-The `flux` module only sets `ref.branch` today, so it needs a variable for `ref.semver`.
+The `flux` module already sets `ref.branch`, so every environment uses it with `main`.
 
 ### Consequences
 
@@ -473,7 +475,7 @@ The `flux` module only sets `ref.branch` today, so it needs a variable for `ref.
 
 - Good, because a route without an explicit class lands on the private side, so a mistake hides a route instead of exposing it.
 - Good, because the public Traefik has no configuration for the operator routes, so a forged `Host` header returns 404.
-- Good, because the NetworkPolicy blocks the public Traefik from the operator backends, even if a route is misconfigured or the public Traefik is compromised.
+- Good, because the NetworkPolicies of the core block the public Traefik from the operator backends, even if a route is misconfigured or the public Traefik is compromised.
 - Good, because the public certificate does not cover the operator hostnames.
 - Good, because the CI test catches an exposed route before it is deployed.
 - Good, because end users need no mesh client, and the demo of #37 works from any browser.
@@ -501,12 +503,14 @@ The `flux` module only sets `ref.branch` today, so it needs a variable for `ref.
 - Bad, because until Atlantis runs, every infrastructure change waits for an operator with the key, and a `tofu plan` only reaches a PR when the operator pastes it.
 - Bad, because Atlantis will hold long-lived API keys, so an attacker on an Atlantis VM can change every environment that the VM serves.
 - Bad, because the plan only runs after an approval, so a reviewer reads the code before they see its plan.
+- Bad, because Atlantis receives the webhooks of every pull request in a public repository that also holds the core, so its config must ignore everything outside its folder.
 
 #### GitOps with Flux
 
 - Good, because Git shows the chart version and the values of every environment.
 - Good, because a deploy needs no cloud or cluster credentials outside the cluster, which matches the CI rule of part 3.
-- Good, because a rollback is a revert in Git, and a release tag of the deployment repository records exactly what runs in prod.
+- Good, because a rollback is a revert in Git, and the prod leaf on `main` records exactly what runs in prod.
+- Good, because a promotion is a normal pull request with a diff between two leaves, so a reviewer sees exactly what changes in stage or prod.
 - Good, because the SRDP pin works like an import, so a new SRDP release never reaches an environment by itself.
 - Good, because the OpenTofu outputs reach the chart through External Secrets, without a manual copy.
 - Good, because Flux restores drift, so a manual change in the cluster does not last unnoticed.
@@ -514,8 +518,9 @@ The `flux` module only sets `ref.branch` today, so it needs a variable for `ref.
 - Bad, because a failed reconcile only shows up in the cluster, so the author must check `flux get` after the merge.
 - Bad, because Flux reverts a manual hotfix in the cluster, unless the operator suspends the Kustomization first.
 - Bad, because Flux, its controllers and External Secrets are more components to pin and upgrade.
-- Bad, because a release tag of the deployment repository is a deploy to prod, so the tag ruleset is part of the security of prod.
-- Bad, because a fix for prod goes through `main` and a new tag, even when `main` already holds changes that are not ready for prod.
+- Bad, because a merge that changes the prod leaf is a deploy to prod, so `CODEOWNERS` and the branch protection on `main` are part of the security of prod.
+- Bad, because a change to a shared base reaches every environment at once, so the bases need the review of the prod owners and a test on dev from the PR branch.
+- Bad, because the leaves of dev, stage and prod hold copies of the same pin and values, so a promotion can miss a value that changed in dev.
 - Bad, because every new SRDP version needs a pull request for each leaf, so a security fix only reaches an environment when someone merges the pull request for its leaf.
 - Bad, because the backup of the internal secrets in Secret Manager makes Secret Manager as sensitive as the cluster itself.
 - Neutral, because kind and the cloud install the same chart through different paths, so a problem in the Flux layer can show up only in the cloud.
@@ -664,6 +669,7 @@ Until then, dev and the demo run on CBS sample data only.
 - Whether Scaleway IAM supports OIDC federation for workloads. We found no documentation of it.
 - Whether a bucket policy can limit the plan key to the lock file in the state bucket.
 - Whether the undiverged requirement works with the checkout strategy that the Atlantis config uses.
+- Whether Atlantis can require the review of the code owners before a plan, through its `mergeable` requirement and the branch protection on `main`.
 - How the security group follows changes to the webhook address ranges that GitHub publishes.
 
 ### GitOps with Flux
@@ -672,7 +678,7 @@ Until then, dev and the demo run on CBS sample data only.
 - Whether Renovate updates an exact chart version in a `HelmRelease` that reads an OCI repository.
 - In which order Flux and External Secrets come up on a fresh cluster, and whether the HelmRelease waits for its Secrets, including the Secret with the OpenTofu outputs.
 - Whether the HelmRelease reconciles at once when the Secret with the OpenTofu outputs changes.
-- Whether the `ref.semver` range for stage picks release candidates and the range for prod skips them.
+- Whether Renovate can propose release candidates for the dev and stage leaves and only releases for the prod leaf.
 - Whether External Secrets restores the internal secrets on a rebuilt cluster before the init step of #69 runs, so that the init step finds them and generates no new ones.
 
 ## Related

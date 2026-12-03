@@ -34,14 +34,15 @@ Chosen option: "Operator access through the Kubernetes API or the host, without 
 - On Kubernetes, an operator uses `kubectl` with the kubeconfig of the deployment. `kubectl port-forward` opens the read-write Dagster and the other operator tools.
 - On Compose, an operator uses a shell on the host and the Dagster CLI in the containers.
 - No operator path depends on Zitadel. The login only protects browser routes.
-- A reference deployment can add a browser route for operators, such as the private Traefik in [ADR-0018](./0018-scaleway-reference-deployment.md). `kubectl port-forward` must keep working next to it.
+- A reference deployment can add a browser route for operators, such as the private Traefik in [ADR-0019](./0019-scaleway-reference-deployment.md). `kubectl port-forward` must keep working next to it.
 - How operators reach the Kubernetes API is a choice of the deployment, such as a mesh, a VPN or an IP allowlist.
 
 ### CI of the core
 
 - The CI of the core holds no cloud or cluster credentials.
 - It builds, tests and publishes the releases of [ADR-0016](./0016-releases-and-delivery.md). Its write access is limited to the release artifacts on ghcr.io and PyPI.
-- A pipeline that holds cloud keys, such as Atlantis, belongs to the repository of a reference deployment.
+- A pipeline that holds cloud keys, such as Atlantis, belongs to a reference deployment. It acts only on the folder of that reference deployment under `reference-deployments/`, as [ADR-0017](./0017-core-platform-and-reference-deployments.md) decides.
+- Such a pipeline needs the approval of the owners of that folder in `CODEOWNERS`. The approval of a core maintainer alone does not let it plan or apply.
 
 ### Consequences
 
@@ -67,4 +68,4 @@ Chosen option: "Operator access through the Kubernetes API or the host, without 
 
 ## Related
 
-#40 (access model), [ADR-0002](./0002-api-and-access-strategy.md) (zero trust), [ADR-0014](./0014-ingress-and-login.md) (ingress and login), [ADR-0016](./0016-releases-and-delivery.md) (releases and delivery), [ADR-0017](./0017-core-platform-and-reference-deployments.md) (core and reference deployments), [ADR-0018](./0018-scaleway-reference-deployment.md) (Scaleway reference deployment).
+#40 (access model), [ADR-0002](./0002-api-and-access-strategy.md) (zero trust), [ADR-0014](./0014-ingress-and-login.md) (ingress and login), [ADR-0016](./0016-releases-and-delivery.md) (releases and delivery), [ADR-0017](./0017-core-platform-and-reference-deployments.md) (core and reference deployments), [ADR-0019](./0019-scaleway-reference-deployment.md) (Scaleway reference deployment).
