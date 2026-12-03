@@ -5,6 +5,10 @@ icon: lucide/cloud-cog
 
 # Cloud Deployment (Scaleway)
 
+This runbook describes the Scaleway reference deployment.
+The [proposed ownership boundary](adr/0017-core-and-reference-deployments.md) explains which infrastructure choices remain with the operator.
+The [platform overview](02-platform-overview.md#core-platform-and-reference-deployment) defines which responsibilities belong to core and which belong to the operator.
+
 This runbook uses OpenTofu to provision infrastructure and Helm to deploy the chart on Scaleway Kapsule (mutualized). All `just` commands should be run from the **repository root**. Steps that require manual commands specify their working directory explicitly.
 
 If you are new to Kubernetes, read the [Kubernetes primer](10-kubernetes-primer.md) first.
