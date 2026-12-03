@@ -59,10 +59,6 @@ For example, a query app can never write to DuckLake, also when it runs on a dev
 | Data access | Database roles and storage permissions prevent a query app from writing to the catalog or its data files. | The same permissions apply to run pods that Dagster creates. |
 | Container permissions | Services and runs receive only the capabilities and writable paths they need. | Admission checks can reject workloads that request privileges outside policy. |
 
-Both targets use the same credential names from `deploy/secrets.toml`.
-Today they deliver them in different ways, as environment variables on Compose and as Secret references in the chart.
-Delivery as files on both targets is the proposed state of #165.
-
 Development can use local image builds, source mounts and a local CA, and it keeps the same authorization and certificate checks.
 
 ### What each target promises
@@ -88,17 +84,12 @@ Production needs evidence that a denied operation fails, that an upgrade keeps t
 
 ### The rule for new requests
 
-If leaving out a control changes who can use a project or which data they can access, the rule holds on both targets, each with its safest implementation.
-If the requirement isolates workloads through cluster policy, spreads resources over nodes or recovers from host loss, it goes on Kubernetes only.
-For example, Dagster queue priorities work on both targets, and Compose needs no Kubernetes-style scheduler or pod identity per run.
+If a control affects who can use a project or which data they can access, it holds on both targets, each with its safest implementation.
+If it isolates workloads through cluster policy, spreads resources over nodes or recovers from host loss, it goes on Kubernetes only.
 
 A security control never waits for the other target.
-
-- Required protections apply by default, and optional integrations start disabled.
-- A target may gain a protection before the other target.
-- The gap on the other target becomes an issue with a test that is marked as an expected failure until the gap is closed.
-- A change never removes an existing protection.
-- A change never enables a new operation on a target that cannot enforce its access rule.
+A target may gain a protection first, and the gap on the other target becomes an issue.
+A change never removes a protection or enables an operation that a target cannot secure.
 
 ### Every divergence is deliberate
 
@@ -116,7 +107,7 @@ A divergence that changes a core capability needs an ADR.
 - Bad, because a production deployment on one Compose host gets no availability guarantee, so its limits must be written down for its operator.
 - Bad, because Kubernetes production support depends on cluster controls that the operator supplies and SRDP cannot test in every cluster.
 - Bad, because the core network policies still have to be built.
-- Bad, because a baseline gap can stay open on one target for a while, so each gap needs an issue and an expected-failure test.
+- Bad, because a baseline gap can stay open on one target for a while, so each gap needs an issue.
 - Bad, because the docs must be kept current for every divergence.
 
 ## Pros and Cons of the Options

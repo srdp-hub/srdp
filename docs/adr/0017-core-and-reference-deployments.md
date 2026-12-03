@@ -126,15 +126,7 @@ Three rules decide where a choice belongs.
 
 ### What a reference deployment depends on
 
-A reference deployment depends only on a pinned SRDP release.
-
-- Published today: the platform images on ghcr.io and the Python package on PyPI.
-- Available in the tagged source of the release: the Helm chart, the Compose stack and the credential names and keys in `deploy/secrets.toml`.
-- Proposed: the Helm chart as an OCI artifact on ghcr.io, with the same version as the images. Publishing it is a core issue.
-- Stable interfaces: the chart values, the IngressClass `srdp-traefik` and the Service names of the chart.
-
-A core change that a reference needs is checked against that reference before the release, for example with a release candidate.
-After the release, a reviewed pull request moves the pin of the reference.
+A reference deployment depends only on a pinned SRDP release, with its images, its chart and its values.
 
 ### Where reference deployments live
 
@@ -148,16 +140,7 @@ Reference deployments live under `reference-deployments/<provider>/` in this rep
 - Environment values, such as tfvars, project IDs and IP allowlists, stay out of Git, and secrets stay in the secret store of the environment.
 - `CODEOWNERS` routes the review of each reference folder to its owners, and the core maintainers review every core path.
 
-These parts move to `reference-deployments/scaleway/`.
-
-- The folders `deploy/scaleway/` and `deploy/opentofu/scaleway/`.
-- The Scaleway overlays in `deploy/gitops/`. The shared GitOps base moves to `reference-deployments/` next to the provider folders.
-- The `scaleway` and `prod-*` recipes in the `Justfile`, with their variables.
-- The Scaleway runbook `docs/06-deployment.md`, its ADRs and its diagrams.
-
-The `build-and-push` recipe uses Scaleway paths today, and core replaces it with a recipe that pushes to the registry in `srdp.toml`.
-The GCP tree in `deploy/opentofu/gcp/` moves to `reference-deployments/gcp/`, and it becomes a reference deployment only when it has an owner and a working deployment.
-Live environment values are separated from sample inputs before the move.
+The Scaleway parts of `deploy/`, the `prod-*` recipes and the Scaleway runbook move to `reference-deployments/scaleway/`.
 
 New reference work goes to `reference-deployments/<provider>/` from the start, and no reference ADR enters the core documentation.
 A separate repository can follow when a reference deployment gets its own maintainers or its own release cadence.
@@ -201,8 +184,7 @@ The boundary and the release contract stay the same after such a move.
 
 - The edge contracts describe the intended state.
 - ADR-0003 sets the signals and their owners, and the list of metrics that core exposes is not specified yet.
-- The chart configures `verify-full` with a CA for one database client. A general trust contract for an external PostgreSQL waits for #123.
-- Whether Renovate updates an exact chart version in a Flux `HelmRelease` that reads an OCI repository on ghcr.io.
+- The PostgreSQL TLS trust for an external database waits for #123.
 
 ## Related
 
