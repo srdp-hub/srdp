@@ -11,6 +11,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 COMPOSE_FILE = REPO_ROOT / "deploy" / "docker" / "docker-compose.yml"
+DEV_OVERRIDE_FILE = REPO_ROOT / "deploy" / "docker" / "docker-compose.override.yml"
 DOCKER = shutil.which("docker")
 # Required by docker-compose.yml, the just recipes pass it the same way.
 DOMAIN = tomllib.loads((REPO_ROOT / "srdp.toml").read_text())["deploy"]["domain"]
@@ -24,11 +25,13 @@ READER_SECRET = "r" * 64
 READERS = ["marimo", "streamlit", "api", "duckdb-ui"]
 
 
-def render_project(tmp_path: Path, env: dict[str, str], *profiles: str) -> dict[str, Any]:
-    """Return the whole resolved Compose project for an .env with these variables."""
+def render_project(
+    tmp_path: Path, env: dict[str, str], *profiles: str, files: tuple[Path, ...] = (COMPOSE_FILE,)
+) -> dict[str, Any]:
+    """Return the whole resolved Compose project of these files for an .env with these variables."""
     env_file = tmp_path / ".env"
     env_file.write_text("".join(f"{key}={value}\n" for key, value in {"SRDP_DOMAIN": DOMAIN, **env}.items()))
-    args = [DOCKER, "compose", "-f", str(COMPOSE_FILE), "--env-file", str(env_file)]
+    args = [DOCKER, "compose", *(arg for file in files for arg in ("-f", str(file))), "--env-file", str(env_file)]
     for profile in profiles:
         args += ["--profile", profile]
     # Fixed argv, no shell: every argument comes from this test module.
@@ -137,3 +140,26 @@ def test_garage_signs_with_the_region_the_consumers_use(s3: dict[str, Any]) -> N
 def test_apps_attach_the_catalog_read_only(tmp_path: Path, name: str) -> None:
     """Every app that reads the catalog attaches it read-only."""
     assert render(tmp_path, {})[name]["environment"]["DUCKLAKE_READ_ONLY"] == "true"
+
+
+@pytest.mark.parametrize(("env", "required"), [({}, "true"), ({"SRDP_DEV_PASSWORD_CHANGE_REQUIRED": "false"}, "false")])
+def test_first_admin_must_change_password(tmp_path: Path, env: dict[str, str], required: str) -> None:
+    """Compose forces the change at first login, and only the dev recipe turns it off."""
+    zitadel = render(tmp_path, env)["zitadel"]["environment"]
+    assert zitadel["ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORDCHANGEREQUIRED"] == required
+
+
+def test_built_images_follow_the_version(tmp_path: Path) -> None:
+    """Every service Compose builds names its image with SRDP_VERSION, so a pull gets one release for all of them."""
+    services = render(tmp_path, {"SRDP_VERSION": "9.9.9"})
+    built = [name for name, service in services.items() if "build" in service]
+
+    assert built
+    assert all(services[name]["image"].endswith(":9.9.9") for name in built)
+
+
+@pytest.mark.parametrize(("env", "user"), [({"SRDP_UID": "1234", "SRDP_GID": "5678"}, "1234:5678"), ({}, "1000:1000")])
+def test_dev_zitadel_runs_as_the_developer(tmp_path: Path, env: dict[str, str], user: str) -> None:
+    """In dev, Zitadel runs as SRDP_UID, and as the image's own user 1000 without it."""
+    services = render_project(tmp_path, env, files=(COMPOSE_FILE, DEV_OVERRIDE_FILE))["services"]
+    assert services["zitadel"]["user"] == user
