@@ -18,7 +18,10 @@ services:
   # same as the chart's iam-admin. Production gets no such token on the host.
   # Its folder is outside deploy/docker, so zitadel-login cannot read it
   # through /current-dir. just docker-up creates it with mode 0700.
+  # Zitadel runs as the developer, so it can write that folder and
+  # /current-dir. The default is the image's own user.
   zitadel:
+    user: "${SRDP_UID:-1000}:${SRDP_GID:-1000}"
     environment:
       ZITADEL_FIRSTINSTANCE_PATPATH: /zitadel-admin/admin.pat
       ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_USERNAME: iam-admin
