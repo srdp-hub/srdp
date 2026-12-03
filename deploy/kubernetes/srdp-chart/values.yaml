@@ -311,7 +311,7 @@ dagster:
   dagsterWebserver:
     image:
       repository: ghcr.io/srdp-hub/dagster-webserver
-      tag: "0.3.1" # release-tag
+      tag: "0.4.0-rc.1" # release-tag
       pullPolicy: IfNotPresent
     # Same user and limits as templates/_helpers.tpl (srdp.podSecurityContext and
     # srdp.containerSecurityContext) and as the x-hardened block in Compose.
@@ -403,7 +403,7 @@ dagster:
   dagsterDaemon:
     image:
       repository: ghcr.io/srdp-hub/dagster-webserver
-      tag: "0.3.1" # release-tag
+      tag: "0.4.0-rc.1" # release-tag
       pullPolicy: IfNotPresent
     podSecurityContext: *dagster-pod-security
     securityContext: *dagster-container-security
@@ -452,7 +452,7 @@ dagster:
           # <srdp.toml [deploy].registry>/cbs-example, the Justfile overrides it.
           repository: ghcr.io/srdp-hub/cbs-example
           # The chart's appVersion, a test checks. The release script keeps it.
-          tag: "0.3.1" # release-tag
+          tag: "0.4.0-rc.1" # release-tag
           pullPolicy: IfNotPresent
         dagsterApiGrpcArgs:
           - "-m"
