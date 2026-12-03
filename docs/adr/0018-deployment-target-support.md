@@ -22,7 +22,7 @@ Compose would also have to copy cluster mechanisms that do not fit one host, whe
 
 Some insecure defaults are shared by both targets today.
 
-- The Compose and Helm base configurations let OAuth2-Proxy skip the issuer check and the upstream TLS certificate check.
+- The Compose and Helm base configurations let OAuth2-Proxy skip issuer verification and TLS certificate verification for the OIDC provider.
 - Both base configurations waive the change of the first admin password, and the production chart example repeats that setting.
 
 Other differences come from the profiles of one target.
@@ -55,7 +55,7 @@ For example, a query app can never write to DuckLake, also when it runs on a dev
 | Requirement | Shared baseline | Extra Kubernetes control |
 |:---|:---|:---|
 | Service access | Every route to a protected operation enforces the same authorization. | Network policies restrict connections between pods when the cluster network enforces them. |
-| Secrets | Each workload receives only its own read-only credentials. Bootstrap credentials stay with setup. | ServiceAccounts and RBAC control access to Secrets through the Kubernetes API. |
+| Secrets | Each workload receives only the credentials it needs, such as reader credentials for query apps and scoped writer credentials for ingestion runs. Bootstrap credentials stay with setup. | ServiceAccounts and RBAC control access to Secrets through the Kubernetes API. |
 | Data access | Database roles and storage permissions prevent a query app from writing to the catalog or its data files. | The same permissions apply to run pods that Dagster creates. |
 | Container permissions | Services and runs receive only the capabilities and writable paths they need. | Admission checks can reject workloads that request privileges outside policy. |
 
@@ -76,8 +76,8 @@ SRDP gives no Compose guarantee for availability, untrusted workloads, automatic
 
 Kubernetes is the recommended target for production, and kind tests the chart locally.
 SRDP supplies the workload manifests and scoped RBAC rules.
-Core will also ship the network policies for connections between SRDP workloads.
-The chart does not implement that part of the baseline yet.
+Core will also ship least-privilege network policies for connections between SRDP workloads.
+The chart does not implement that part of the baseline yet, and the policies of the PostgreSQL dependency allow port 5432 from any source.
 The operator supplies a cluster with an enforcing network plugin, the policies for flows to external services, admission control, and durable storage and backups.
 Installing the chart alone does not make a deployment production-ready.
 Production needs evidence that a denied operation fails, that an upgrade keeps the data and that a restore recovers it.

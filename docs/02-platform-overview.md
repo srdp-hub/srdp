@@ -25,7 +25,7 @@ Dashed ones are in an ADR, and we have not built them yet.
 
 Core owns the behavior that every project relies on, including sign-in, API access, Dagster runs and DuckLake permissions.
 Core also defines what it needs from the environment, such as database privileges and credential names.
-The [reference deployment](06-deployment.md) shows one way to provide that environment on Scaleway.
+The [current Scaleway runbook](06-deployment.md) shows one way to provide that environment.
 Operators choose their cloud, GitOps tooling, PostgreSQL hosting, secret store and maintenance access method.
 They approve administrator access and own backups and recovery.
 The `cbs-example` example project demonstrates a workload on the platform and has no role in provisioning the environment.

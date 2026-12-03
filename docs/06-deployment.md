@@ -5,7 +5,8 @@ icon: lucide/cloud-cog
 
 # Cloud Deployment (Scaleway)
 
-This runbook describes the Scaleway reference deployment.
+This runbook describes the current Scaleway setup with OpenTofu and Helm.
+The proposed Scaleway reference deployment in #150 uses a different design, and the maintainers have not yet chosen which one becomes the reference.
 The [proposed ownership boundary](adr/0017-core-and-reference-deployments.md) explains which infrastructure choices remain with the operator.
 The [platform overview](02-platform-overview.md#core-platform-and-reference-deployment) defines which responsibilities belong to core and which belong to the operator.
 
