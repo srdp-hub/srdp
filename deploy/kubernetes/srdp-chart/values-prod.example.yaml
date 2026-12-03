@@ -239,7 +239,7 @@ dagster:
       - name: cbs-example
         image:
           repository: "ghcr.io/srdp-hub/cbs-example" # Set from srdp.toml by the Justfile
-          tag: "0.3.1" # release-tag
+          tag: "0.4.0-rc.1" # release-tag
           pullPolicy: IfNotPresent
         dagsterApiGrpcArgs:
           - "-m"
