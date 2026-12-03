@@ -31,6 +31,12 @@ nav = [
     { "Data-plane access: credential materialization" = "adr/0009-data-plane-credential-materialization.md" },
     { "Project onboarding and extension" = "adr/0011-project-onboarding-and-extension.md" },
     { "dlt alongside Dagster" = "adr/0012-dlt-alongside-dagster.md" },
+    { "Platform state and network needs of the core" = "adr/0013-platform-state-and-network-needs.md" },
+    { "Ingress and login in the core" = "adr/0014-ingress-and-login.md" },
+    { "Operator access in the core" = "adr/0015-operator-access.md" },
+    { "Releases and delivery of the core" = "adr/0016-releases-and-delivery.md" },
+    { "Core platform and reference deployments" = "adr/0017-core-platform-and-reference-deployments.md" },
+    { "Scaleway reference deployment" = "adr/0018-scaleway-reference-deployment.md" },
   ] },
 ]
 
