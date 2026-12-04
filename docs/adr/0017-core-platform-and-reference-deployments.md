@@ -184,7 +184,8 @@ A reference deployment uses SRDP as an adopter does.
 Two rules keep deploys and cloud keys apart from the core.
 
 - SRDP release tags and changes to the core never deploy an environment. Only a reviewed change to a leaf under `reference-deployments/` deploys the environment of that leaf.
-- No GitHub workflow in this repository holds credentials or identities for the infrastructure of an operator. A pipeline with cloud keys, such as Atlantis, acts only on the folder of its reference deployment, and it needs the approval of the owners of that folder, as ADR-0015 decides.
+- No long-lived cloud credential lives in GitHub. A pipeline that can change the infrastructure of an operator acts only on the folder of its reference deployment, and it needs the approval of the owners of that folder, as ADR-0015 decides.
+- Such a pipeline keeps its keys on a machine of the reference deployment, as Atlantis does on Scaleway, or it gets a short-lived identity through OIDC federation. A GitHub workflow gets that identity only through a protected GitHub environment that the code owners of the folder approve.
 
 A separate repository can follow when a reference deployment gets its own maintainers or its own release cadence.
 The boundary and the release contract stay the same after such a move.
@@ -218,7 +219,7 @@ The move happens in this order.
 - Good, because an SRDP release and a deploy to an environment each have their own review.
 - Bad, because the core repository still holds cloud names, so the boundary depends on review and `CODEOWNERS`.
 - Bad, because a reference deployment can use files outside the release contract without the build noticing it.
-- Bad, because a pipeline with cloud keys, such as Atlantis, receives the webhooks of a public repository that also holds the core.
+- Bad, because a pipeline that can change the infrastructure, such as Atlantis or a GitHub workflow with a federated identity, reacts to pull requests in a public repository that also holds the core.
 - Bad, because a core change reaches a cloud environment only after a release or a release candidate.
 - Bad, because a change to a core contract reaches a reference deployment only through a second pull request that changes its pin after the release.
 - Bad, because a reference deployment cannot use the tags of this repository, so it promotes an environment with a pull request per leaf.

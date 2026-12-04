@@ -12,7 +12,10 @@ deployment {
 
   internet = zone 'Internet' {
     ghcr = tool 'ghcr.io' {
-      description 'Holds the published platform images.'
+      description 'Holds the published platform images, and the OCI chart once ADR-0016 is built.'
+    }
+    github = tool 'GitHub' {
+      description 'Holds the SRDP repository with the GitOps leaves under reference-deployments/scaleway/.'
     }
     letsencrypt = tool "Let's Encrypt" {
       description 'Issues the wildcard certificate over DNS-01.'
@@ -27,7 +30,7 @@ deployment {
     }
 
     registry = managed-service 'Container Registry' {
-      description 'Holds the project images and the OCI chart. Public endpoint, pull key from Secret Manager.'
+      description 'Holds the project images. Public endpoint, pull key from Secret Manager.'
     }
   }
 
@@ -47,7 +50,7 @@ deployment {
     }
 
     secrets = managed-service 'Secret Manager' {
-      description 'Holds the generated passwords, the keys and the mesh pre-auth keys.'
+      description 'Holds the external secrets from OpenTofu, the backup of the internal secrets, the break-glass key and the mesh pre-auth keys.'
     }
 
     cockpit = managed-service 'Cockpit' {
@@ -87,7 +90,7 @@ deployment {
 
           flux-ns = namespace 'Namespace flux-system' {
             flux = tool 'Flux' {
-              description 'Installs the SRDP chart from the hub registry.'
+              description 'Follows main and reconciles only the dev leaf. Installs the SRDP chart at the version that the leaf pins.'
             }
           }
 
@@ -98,11 +101,11 @@ deployment {
           }
 
           srdp-ns = namespace 'Namespace srdp' {
-            traefik = instanceOf srdp.security.reverse-proxy 'Traefik, private' {
-              description 'IngressClass srdp-traefik, the default. Serves the operator routes under ops.<domain> with its own wildcard certificate.'
+            traefik-private = instanceOf srdp.security.reverse-proxy 'Traefik, private' {
+              description 'Own HelmRelease next to the chart. IngressClass srdp-traefik-private, the cluster default. Serves the operator routes under ops.<domain> with its own wildcard certificate.'
             }
             traefik-public = instanceOf srdp.security.reverse-proxy 'Traefik, public' {
-              description 'IngressClass srdp-traefik-public. Serves only routes that set this class explicitly. A NetworkPolicy keeps it away from the operator backends.'
+              description 'The Traefik of the SRDP chart. IngressClass srdp-traefik, with the class filter set. The NetworkPolicies of the core keep it away from the read-write Dagster.'
             }
             oauth2-proxy = instanceOf srdp.security.forward-auth 'OAuth2 Proxy' {
               description 'Checks a role per route. Catches only 401, so a 403 never loops.'
@@ -146,7 +149,7 @@ deployment {
   scw-dev.pn.router -> scw-hub.headscale 'joins with a pre-auth key, through the gateway'
   scw-dev.pn.router -> scw-dev.pn.lb-private 'forwards *.ops.<domain> to'
   scw-dev.pn.router -> scw-dev.pn.gateway 'sends API traffic through, with SNAT'
-  scw-dev.pn.lb-private -> scw-dev.pn.kapsule.system.srdp-ns.traefik 'passes 443 to'
+  scw-dev.pn.lb-private -> scw-dev.pn.kapsule.system.srdp-ns.traefik-private 'passes 443 to'
 
   // Outbound traffic, all through the gateway
   scw-dev.pn.kapsule -> scw-dev.pn.gateway 'sends all outbound traffic through, with NAT'
@@ -155,9 +158,11 @@ deployment {
   scw-dev.pn.gateway -> internet.ghcr 'pulls the platform images from'
   scw-dev.pn.gateway -> internet.letsencrypt 'requests the certificate from'
   scw-dev.pn.gateway -> scw-dev.buckets 'reaches the lakehouse on the public S3 endpoint'
-  scw-dev.pn.kapsule.system.flux-ns.flux -> scw-hub.registry 'pulls the OCI chart from'
-  scw-dev.pn.kapsule.system.eso-ns.eso -> scw-dev.secrets 'syncs the secrets from'
-  scw-dev.pn.kapsule.system.srdp-ns.traefik -> scw-dev.dns 'solves the DNS-01 challenge for *.ops.<domain> in'
+  scw-dev.pn.gateway -> internet.github 'fetches the GitOps tree from'
+  scw-dev.pn.kapsule.system.flux-ns.flux -> internet.github 'reads the dev leaf on main, and the chart at a release tag until it is on ghcr.io'
+  scw-dev.pn.kapsule.system.flux-ns.flux -> internet.ghcr 'pulls the pinned OCI chart from'
+  scw-dev.pn.kapsule.system.eso-ns.eso -> scw-dev.secrets 'syncs the secrets from, and backs up the internal secrets to'
+  scw-dev.pn.kapsule.system.srdp-ns.traefik-private -> scw-dev.dns 'solves the DNS-01 challenge for *.ops.<domain> in'
   scw-dev.pn.kapsule.system.srdp-ns.traefik-public -> scw-dev.dns 'solves the DNS-01 challenge for <domain> in'
   scw-dev.api -> scw-dev.cockpit 'sends the audit logs to'
 }

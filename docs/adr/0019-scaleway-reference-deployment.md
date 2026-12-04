@@ -340,7 +340,8 @@ These rules keep the cloud keys away from GitHub and from code that nobody has r
 - Atlantis runs on a VM in the hub. GitHub only sends it webhooks, signed with a shared secret, and holds no Scaleway key.
 - The Atlantis VM has its own public IP, because GitHub must reach the webhook and the hub has no Public Gateway.
 - A security group on that IP allows incoming traffic only on port 443, and only from the webhook address ranges that GitHub publishes.
-- A reverse proxy on the VM passes only the webhook path from the public IP. The Atlantis UI shows plan output, so operators reach it only over the mesh.
+- A reverse proxy on the VM passes only the webhook path from the public IP. The Atlantis UI shows the locks and the logs of every job, so operators reach it only over the mesh.
+- Atlantis posts each plan as a comment on the pull request. This repository is public, so the plan output is public too. OpenTofu masks sensitive values, and the resource names, the IP addresses and the layout of the environment stay visible.
 - Atlantis ignores pull requests from forks, and only the members of one GitHub team can run Atlantis commands.
 - Atlantis plans only approved pull requests, so no code runs with a cloud key before a reviewer has read it.
 - Atlantis applies only pull requests that are approved, mergeable and undiverged. Undiverged means that `main` has not changed since the plan.
@@ -504,6 +505,7 @@ The `flux` module already sets `ref.branch`, so every environment uses it with `
 - Bad, because Atlantis will hold long-lived API keys, so an attacker on an Atlantis VM can change every environment that the VM serves.
 - Bad, because the plan only runs after an approval, so a reviewer reads the code before they see its plan.
 - Bad, because Atlantis receives the webhooks of every pull request in a public repository that also holds the core, so its config must ignore everything outside its folder.
+- Bad, because the plan comments in a public repository show the resource names, the IP addresses and the layout of each environment, even with the sensitive values masked.
 
 #### GitOps with Flux
 
@@ -670,6 +672,7 @@ Until then, dev and the demo run on CBS sample data only.
 - Whether a bucket policy can limit the plan key to the lock file in the state bucket.
 - Whether the undiverged requirement works with the checkout strategy that the Atlantis config uses.
 - Whether Atlantis can require the review of the code owners before a plan, through its `mergeable` requirement and the branch protection on `main`.
+- Whether Atlantis can post a short summary of the plan on the pull request and keep the full plan in its UI on the mesh.
 - How the security group follows changes to the webhook address ranges that GitHub publishes.
 
 ### GitOps with Flux

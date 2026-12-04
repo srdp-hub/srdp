@@ -39,16 +39,24 @@ Chosen option: "Operator access through the Kubernetes API or the host, without 
 
 ### CI of the core
 
-- The CI of the core holds no cloud or cluster credentials.
+- The CI of the core holds no cloud or cluster credentials, and it gets no cloud identity.
 - It builds, tests and publishes the releases of [ADR-0016](./0016-releases-and-delivery.md). Its write access is limited to the release artifacts on ghcr.io and PyPI.
-- A pipeline that holds cloud keys, such as Atlantis, belongs to a reference deployment. It acts only on the folder of that reference deployment under `reference-deployments/`, as [ADR-0017](./0017-core-platform-and-reference-deployments.md) decides.
+
+### Pipelines that change infrastructure
+
+- No long-lived cloud credential lives in GitHub.
+- A pipeline that can change the infrastructure of an operator belongs to a reference deployment. It acts only on the folder of that reference deployment under `reference-deployments/`, as [ADR-0017](./0017-core-platform-and-reference-deployments.md) decides.
 - Such a pipeline needs the approval of the owners of that folder in `CODEOWNERS`. The approval of a core maintainer alone does not let it plan or apply.
+- The cloud decides where the pipeline runs. Scaleway IAM cannot trust the OIDC token that GitHub gives each job, so the Scaleway reference deployment keeps its keys on its own Atlantis VM.
+- On a cloud that trusts that token, such as Azure, a GitHub workflow can get a short-lived identity instead. It gets that identity only through a protected GitHub environment that the code owners of the folder approve.
 
 ### Consequences
 
 - Good, because operators can repair the platform when Zitadel or the login is broken.
 - Good, because the core needs no extra component for operator access.
-- Good, because a compromised workflow in the core repository cannot change an environment.
+- Good, because a compromised workflow in the core repository cannot change an environment without the approval of the owners of a reference folder.
+- Good, because one rule covers a cloud with long-lived keys and a cloud with OIDC federation, so the rule does not name a cloud.
+- Bad, because a pull request can change the workflow file that runs for it, so the reviewer of a protected environment must read that file before the approval.
 - Bad, because a port-forward skips the login and the role check, so the Kubernetes RBAC of the deployment is the only control.
 - Bad, because every operator needs `kubectl` access or a shell on the Compose host.
 - Bad, because the audit of operator actions depends on the audit logs of the Kubernetes API or of the host.
