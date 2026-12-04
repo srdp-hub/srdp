@@ -1,9 +1,12 @@
 ---
-title: Security in our DevOps process
+title: Platform Security
 icon: lucide/shield-check
 ---
 
-# Security in our DevOps process
+# Platform security
+
+See [Security by deployment target](#security-by-deployment-target) for the controls on Docker Compose and Kubernetes.
+See [Building SRDP](#building-srdp) for the checks applied to source code and release images.
 
 SRDP follows three security principles.
 Every container gets the least privilege it needs.
@@ -77,6 +80,26 @@ This evidence consists of build attestations, which are signed statements about 
 - Read the SBOM with `docker buildx imagetools inspect ghcr.io/srdp-hub/<image>:<version> --format '{{ json .SBOM }}'`.
 
 ## Running SRDP
+
+### Security by deployment target
+
+[ADR-0018](adr/0018-deployment-target-support.md) describes the proposed support policy for both targets.
+Compose and Kubernetes should enforce the same application access rules.
+The table distinguishes settings present in the deployment files from proposed requirements.
+A manifest setting alone does not demonstrate enforcement on a running host or cluster.
+
+| Control | Docker Compose today | Kubernetes today | Required outcome |
+|:---|:---|:---|:---|
+| Sign-in and TLS | Traefik and OAuth2-Proxy protect app routes, but base proxy flags skip issuer verification and TLS certificate verification for the OIDC provider. | The base chart also sets both proxy verification skips. | Verify the issuer and certificate on both targets, including with a trusted development CA. |
+| First administrator | The base configuration waives the first password change of the admin. | The base chart and the production example also waive it. | Require the first password change on both targets. |
+| Secrets and database access | Local credentials come from `.env` and setup provisions database roles. | Consumers reference named Secrets, with distinct DuckLake reader and writer credentials. | Give each workload only its own credentials and verify denied writes to both catalog and data files. |
+| Container permissions | Services use capability drops and privilege restrictions. | Chart helpers and component values set security contexts, including read-only root filesystems and seccomp profiles for selected workloads. | Check effective permissions on every service and run, including writable mounts. |
+| Workload identity | Host and Docker administration remain trusted capabilities. | The setup Job disables automatic ServiceAccount token mounting; other components have their own settings. | Limit API access to the Kubernetes workloads that need it and verify their effective RBAC grants. |
+| Network isolation | Published ports and Compose networks define reachable services on one host. | The PostgreSQL dependency supplies its own policies, which allow port 5432 from any source. SRDP does not yet supply a least-privilege policy for connections between its workloads. | Core ships policies for connections between SRDP workloads. The operator supplies an enforcing network plugin and the flows to external services. Verify a denied connection. |
+| Admission controls | Compose has no cluster admission controller. | Pod security settings describe requested permissions; cluster admission policy is a separate operator control. | Require compatible workload manifests and demonstrate that production admission rejects an out-of-policy pod. |
+
+Kubernetes adds independent enforcement through workload identity, network policy and admission control.
+Those protections depend on cluster configuration and do not follow from installing the chart alone.
 
 ### Least Privilege
 
