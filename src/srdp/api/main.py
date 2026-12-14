@@ -36,15 +36,18 @@ _conn: duckdb.DuckDBPyConnection | None = None
 
 
 def get_connection() -> duckdb.DuckDBPyConnection:
-    """Return the shared DuckLake connection, creating it on first use.
+    """Return a new cursor on the shared DuckLake connection, creating that connection on first use.
+
+    A DuckDB connection must not be used by more than one thread at a time, and FastAPI runs sync
+    handlers on several threads. So each request takes its own cursor and closes it when done.
 
     Returns:
-        A DuckDB connection with the ``ducklake`` catalog attached.
+        A DuckDB cursor with the ``ducklake`` catalog attached.
     """
     global _conn  # noqa: PLW0603
     if _conn is None:
         _conn = setup_ducklake()
-    return _conn
+    return _conn.cursor()
 
 
 def _table_exists(conn: duckdb.DuckDBPyConnection, schema: str, table: str) -> bool:
@@ -150,10 +153,10 @@ def list_schemas() -> dict:
     Returns:
         A dict with the schema name list under ``schemas``.
     """
-    conn = get_connection()
-    rows = conn.execute(
-        "SELECT schema_name FROM information_schema.schemata WHERE catalog_name = 'ducklake' ORDER BY schema_name",
-    ).fetchall()
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT schema_name FROM information_schema.schemata WHERE catalog_name = 'ducklake' ORDER BY schema_name",
+        ).fetchall()
     return {"schemas": [r[0] for r in rows]}
 
 
@@ -168,18 +171,18 @@ def list_tables(schema: str | None = None) -> dict:
         A dict with the table list under ``tables``, each entry a
         ``{schema, table}`` pair.
     """
-    conn = get_connection()
-    if schema is not None:
-        rows = conn.execute(
-            "SELECT table_schema, table_name FROM information_schema.tables "
-            "WHERE table_catalog = 'ducklake' AND table_schema = ? ORDER BY table_schema, table_name",
-            [schema],
-        ).fetchall()
-    else:
-        rows = conn.execute(
-            "SELECT table_schema, table_name FROM information_schema.tables "
-            "WHERE table_catalog = 'ducklake' ORDER BY table_schema, table_name",
-        ).fetchall()
+    with get_connection() as conn:
+        if schema is not None:
+            rows = conn.execute(
+                "SELECT table_schema, table_name FROM information_schema.tables "
+                "WHERE table_catalog = 'ducklake' AND table_schema = ? ORDER BY table_schema, table_name",
+                [schema],
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT table_schema, table_name FROM information_schema.tables "
+                "WHERE table_catalog = 'ducklake' ORDER BY table_schema, table_name",
+            ).fetchall()
     return {"tables": [{"schema": r[0], "table": r[1]} for r in rows]}
 
 
@@ -198,13 +201,13 @@ def table_info(schema: str, table: str) -> dict:
     Raises:
         HTTPException: 404 if the table does not exist in the catalog.
     """
-    conn = get_connection()
-    if not _table_exists(conn, schema, table):
-        raise HTTPException(status_code=404, detail=f"Table {schema}.{table} not found")
+    with get_connection() as conn:
+        if not _table_exists(conn, schema, table):
+            raise HTTPException(status_code=404, detail=f"Table {schema}.{table} not found")
 
-    ref = f"ducklake.{_quote_identifier(schema)}.{_quote_identifier(table)}"
-    described = conn.sql(f"DESCRIBE {ref}").fetchall()
-    row_count = conn.sql(f"SELECT COUNT(*) FROM {ref}").fetchall()[0]  # noqa: S608
+        ref = f"ducklake.{_quote_identifier(schema)}.{_quote_identifier(table)}"
+        described = conn.sql(f"DESCRIBE {ref}").fetchall()
+        row_count = conn.sql(f"SELECT COUNT(*) FROM {ref}").fetchall()[0]  # noqa: S608
 
     return {
         "schema": schema,
@@ -229,15 +232,15 @@ def table_preview(schema: str, table: str, limit: int = 10) -> dict:
     Raises:
         HTTPException: 404 if the table does not exist in the catalog.
     """
-    conn = get_connection()
-    if not _table_exists(conn, schema, table):
-        raise HTTPException(status_code=404, detail=f"Table {schema}.{table} not found")
+    with get_connection() as conn:
+        if not _table_exists(conn, schema, table):
+            raise HTTPException(status_code=404, detail=f"Table {schema}.{table} not found")
 
-    ref = f"ducklake.{_quote_identifier(schema)}.{_quote_identifier(table)}"
-    capped_limit = min(limit, 100)
-    result = conn.sql(f"SELECT * FROM {ref} LIMIT {capped_limit}")  # noqa: S608
-    columns = [d[0] for d in result.description]
-    rows = [dict(zip(columns, row, strict=True)) for row in result.fetchall()]
+        ref = f"ducklake.{_quote_identifier(schema)}.{_quote_identifier(table)}"
+        capped_limit = min(limit, 100)
+        result = conn.sql(f"SELECT * FROM {ref} LIMIT {capped_limit}")  # noqa: S608
+        columns = [d[0] for d in result.description]
+        rows = [dict(zip(columns, row, strict=True)) for row in result.fetchall()]
     return {"schema": schema, "table": table, "rows": rows}
 
 
