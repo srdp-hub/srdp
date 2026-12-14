@@ -14,6 +14,7 @@ module, so `srdp.api` stays free of any one tenant's specifics.
 
 import logging
 import os
+import threading
 from collections.abc import Iterable
 from html import escape
 
@@ -33,6 +34,7 @@ DAGSTER_REPOSITORY_NAME = os.environ.get("DAGSTER_REPOSITORY_NAME", "__repositor
 router = APIRouter()
 
 _conn: duckdb.DuckDBPyConnection | None = None
+_conn_lock = threading.Lock()
 
 
 def get_connection() -> duckdb.DuckDBPyConnection:
@@ -44,8 +46,9 @@ def get_connection() -> duckdb.DuckDBPyConnection:
         A DuckDB cursor with the ``ducklake`` catalog attached.
     """
     global _conn  # noqa: PLW0603
-    if _conn is None:
-        _conn = setup_ducklake()
+    with _conn_lock:
+        if _conn is None:
+            _conn = setup_ducklake()
     return _conn.cursor()
 
 
