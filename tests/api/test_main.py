@@ -115,6 +115,14 @@ def test_missing_table_returns_404(setup_calls):
         assert response.json() == {"detail": "Table alpha.nope not found"}
 
 
+def test_cold_burst_opens_one_catalog_connection(setup_calls):
+    """30 requests at the same time on an API without a connection open the catalog connection once."""
+    responses = _get_all([("/catalog/schemas", {})] * 30)
+
+    assert [response.status_code for response in responses] == [httpx.codes.OK] * 30
+    assert len(setup_calls) == 1
+
+
 def test_requests_share_one_catalog_connection(setup_calls):
     """Two requests one after the other open the catalog connection once."""
     first, second = (_get_all([request])[0] for request in [("/catalog/schemas", {}), ("/catalog/tables", {})])
