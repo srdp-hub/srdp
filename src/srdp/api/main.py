@@ -51,12 +51,12 @@ def get_connection() -> duckdb.DuckDBPyConnection:
 
 
 def _table_exists(conn: duckdb.DuckDBPyConnection, schema: str, table: str) -> bool:
-    row = conn.execute(
+    rows = conn.execute(
         "SELECT 1 FROM information_schema.tables "
         "WHERE table_catalog = 'ducklake' AND table_schema = ? AND table_name = ?",
         [schema, table],
-    ).fetchone()
-    return row is not None
+    ).fetchall()
+    return bool(rows)
 
 
 def _quote_identifier(name: str) -> str:
