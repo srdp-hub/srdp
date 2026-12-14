@@ -10,14 +10,16 @@
     "helmv3",
     "helm-values",
     "custom.regex",
-    "pep621"
+    "pep621",
+    "pre-commit"
   ],
   "schedule": [
-    "before 6am on monday"
+    "before 6am on the first day of the month"
   ],
+  "minimumReleaseAge": "7 days",
   "packageRules": [
     {
-      "description": "One PR per week for all container image and chart bumps.",
+      "description": "One PR per month for all container image and chart bumps.",
       "matchManagers": [
         "dockerfile",
         "docker-compose",
@@ -59,7 +61,7 @@
       "enabled": false
     },
     {
-      "description": "A uv minor can change behavior while uv is on 0.x, so it gets its own PR instead of joining the weekly one. CI builds every image with it, and all Dockerfiles move together.",
+      "description": "A uv minor can change behavior while uv is on 0.x, so it gets its own PR instead of joining the monthly one. CI builds every image with it, and all Dockerfiles move together.",
       "matchPackageNames": [
         "ghcr.io/astral-sh/uv"
       ],
@@ -83,7 +85,7 @@
       "groupName": "dagster"
     },
     {
-      "description": "Of the Python packages only Dagster is Renovate's. The rest have no version updater yet (a Dependabot uv entry is planned after v0.4.0), and security alerts still open Dependabot PRs.",
+      "description": "Of the Python packages only Dagster is Renovate's. Dependabot updates the rest (.github/dependabot.yml).",
       "matchManagers": [
         "pep621"
       ],
@@ -104,8 +106,7 @@
     {
       "description": "SRDP's own images are versioned by the release script, not by Renovate.",
       "matchPackageNames": [
-        "/^ghcr\\.io/srdp-hub//",
-        "/srdp-registry//"
+        "/^ghcr\\.io/srdp-hub//"
       ],
       "enabled": false
     }
@@ -119,6 +120,17 @@
       ],
       "matchStrings": [
         "image:\\s*[\"']?(?<depName>[^\\s\"':@{}]+):(?<currentValue>[^\\s\"'@]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?"
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "Images in deploy/mirror.yaml, written as 'source: name:tag@digest'.",
+      "managerFilePatterns": [
+        "/^deploy/mirror\\.yaml$/"
+      ],
+      "matchStrings": [
+        "source:\\s*(?<depName>[^\\s:@]+/[^\\s:@]+):(?<currentValue>[^\\s@]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
       ],
       "datasourceTemplate": "docker"
     }

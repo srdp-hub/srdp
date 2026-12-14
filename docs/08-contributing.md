@@ -44,6 +44,7 @@ We use GitHub Flow: feature branches from `main`, merged via PR.
 
 Branch naming: `<type>/<issue-number>-<short-slug>` (e.g. `fix/123-short-desc`), where `<type>` is a Conventional Commits type such as `feat`, `fix`, `docs` or `chore`.
 Open an issue first if none exists.
+A chore needs no issue and uses `chore/<short-slug>`.
 
 ## Pull requests
 
@@ -81,6 +82,7 @@ After the first publish, set each package to public in its settings. The `public
 A few repository secrets keep the automation running.
 Set each one with `gh secret set <name> --repo srdp-hub/srdp`, or in the repository settings under Secrets and variables, Actions.
 The command asks for the value, so it stays out of your shell history.
+A workflow on a Dependabot pull request reads only Dependabot secrets, so also set `DHI_USERNAME` and `DHI_TOKEN` with `gh secret set <name> --app dependabot --repo srdp-hub/srdp`.
 
 | Secret | Used by | What it holds |
 |:---|:---|:---|
@@ -89,7 +91,7 @@ The command asks for the value, so it stays out of your shell history.
 | `DHI_TOKEN` | `images.yml`, `renovate.yml` | A Docker access token with the Public Repo Read-only permission and an expiry date. |
 
 The `DHI_TOKEN` token belongs to a maintainer's Docker account for now.
-When it expires, image builds and Renovate fail at the login step, so replace the secret before the expiry date.
+When it expires, image builds, Renovate and Dependabot pull requests fail at the login step, so replace both copies before the expiry date.
 Pull requests from forks cannot read these secrets, so their image builds fail.
 
 ## Architectural Decision Records (ADRs)
@@ -128,7 +130,7 @@ Production deployments can also be triggered manually via `just prod-full` as a 
 We follow the [Linux Foundation policy on generative AI](https://www.linuxfoundation.org/legal/generative-ai): AI-generated code is treated the same as any other contribution.
 
 1. **You own your commits.** Review, understand, and validate before committing.
-2. **License compliance.** Ensure AI output does not conflict with Apache-2.0.
+2. **License compliance.** Ensure AI output does not conflict with MPL-2.0.
 3. **No special process.** Same PR review as any other change.
 
 ### Agent configuration

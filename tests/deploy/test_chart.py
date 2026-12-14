@@ -15,9 +15,11 @@ import yaml
 
 from srdp.setup.bootstrap import DATABASE_WAIT_SECONDS, DatabaseTarget
 from srdp.setup.garage import GARAGE_WAIT_SECONDS
+from srdp.setup.local_secrets import compose_gated_hosts, load_secrets
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CHART_DIR = REPO_ROOT / "deploy" / "kubernetes" / "srdp-chart"
+DEFAULT_REGISTRY = tomllib.loads((REPO_ROOT / "srdp.toml").read_text())["deploy"]["registry"]
 
 pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="needs helm")
 
@@ -99,7 +101,7 @@ def test_setup_can_be_told_not_to_manage_databases() -> None:
 
 
 def test_dagster_code_location_uses_the_compose_module_path(local: list[Manifest]) -> None:
-    deployment = find(local, "Deployment", "srdp-dagster-user-deployments-srdp-etl")
+    deployment = find(local, "Deployment", "srdp-dagster-user-deployments-cbs-example")
     args = deployment["spec"]["template"]["spec"]["containers"][0]["args"]
     assert args[args.index("-m") + 1] == "etl.definitions"
 
@@ -117,7 +119,7 @@ def test_compose_and_chart_queue_runs_the_same_way(local: list[Manifest]) -> Non
 
 @pytest.mark.parametrize(
     "name",
-    ["srdp-dagster-user-deployments-srdp-etl", "api", "duckdb-ui", "marimo", "streamlit"],
+    ["srdp-dagster-user-deployments-cbs-example", "api", "duckdb-ui", "marimo", "streamlit"],
 )
 def test_ducklake_readers_and_writers_share_one_data_volume(local: list[Manifest], name: str) -> None:
     spec = find(local, "Deployment", name)["spec"]["template"]["spec"]
@@ -129,53 +131,64 @@ def test_ducklake_readers_and_writers_share_one_data_volume(local: list[Manifest
     assert env["DUCKLAKE_DATA_PATH"] in mount_paths
 
 
-# Development credentials that used to live in values.yaml. They may only
-# appear in the kind-only Secrets that templates/local-secrets.yaml renders.
-DEV_CREDENTIALS = (
-    "srdpTest123",
-    "51a69a373f45c60d2ae08c48bb89d03e",
-    "VQMve4Thh857uplEKmN5nlcgSedaGyYQySSDYyoMgfk4d1PS8k6zUDSdhOdo3IVW",
-    "6wdizcEbBnztdVvVoFwbSzHBfWYdBJshIOP6VlsxrDe5c1zSUQMvgDa6PfnA24BT",
-    "VcZnfAWYCgMfNjRLvM1byUaAUs2jSvSE",
-    "1" * 64,
-    "2" * 64,
-    "3" * 64,
-    "srdpLocalGarageAdmin",
-)
-
-LOCAL_SECRETS = {
-    "srdp-postgres",
-    "srdp-zitadel",
-    "srdp-oauth2-proxy",
-    "srdp-dagster-postgresql",
-    "srdp-marquez",
-    "srdp-ducklake-s3-writer",
-    "srdp-ducklake-s3-reader",
-    "srdp-garage",
-}
+GENERATED = {(s.secret, s.key) for s in load_secrets()}
 
 
-def test_values_yaml_holds_no_credentials() -> None:
-    text = (CHART_DIR / "values.yaml").read_text()
-    for credential in DEV_CREDENTIALS:
-        assert credential not in text
+@pytest.mark.parametrize("values_files", [("values.yaml",), ("values.yaml", "values-local.yaml")])
+def test_chart_renders_no_platform_secret(values_files: tuple[str, ...]) -> None:
+    """The Secrets come from outside the chart, so a render holds none of them."""
+    manifests = render(*values_files)
+    names = {m["metadata"]["name"] for m in manifests if m["kind"] == "Secret"}
+    assert not names & {name for name, _ in GENERATED}
 
 
-def test_default_render_holds_no_credentials_and_no_local_secrets() -> None:
-    manifests = render("values.yaml")
-    text = yaml.safe_dump_all(manifests)
-    for credential in DEV_CREDENTIALS:
-        assert credential not in text
-    secret_names = {m["metadata"]["name"] for m in manifests if m["kind"] == "Secret"}
-    assert not secret_names & LOCAL_SECRETS
+def _secret_refs(node: object) -> set[tuple[str, str]]:
+    if isinstance(node, dict):
+        refs = {(node["secretKeyRef"]["name"], node["secretKeyRef"]["key"])} if "secretKeyRef" in node else set()
+        return refs.union(*(_secret_refs(v) for v in node.values()))
+    if isinstance(node, list):
+        return set().union(*(_secret_refs(v) for v in node))
+    return set()
 
 
-def test_local_render_holds_credentials_only_in_local_secrets(local: list[Manifest]) -> None:
-    rest = [m for m in local if not (m["kind"] == "Secret" and m["metadata"]["name"] in LOCAL_SECRETS)]
-    text = yaml.safe_dump_all(rest)
-    for credential in DEV_CREDENTIALS:
-        assert credential not in text
-    assert {m["metadata"]["name"] for m in local if m["kind"] == "Secret"} >= LOCAL_SECRETS
+def test_kind_generates_every_secret_it_reads(local: list[Manifest], local_s3: list[Manifest]) -> None:
+    """Every srdp-* Secret key a kind pod reads is one that `just local-secrets` generates."""
+    refs = {ref for ref in _secret_refs(local + local_s3) if ref[0].startswith("srdp-")}
+    assert refs <= GENERATED, refs - GENERATED
+
+
+def _kind_credential_vars(node: object) -> dict[str, set[tuple[str, str]]]:
+    """Map every container variable that reads a Secret key to the keys it reads, anywhere in the manifests."""
+    found: dict[str, set[tuple[str, str]]] = {}
+    if isinstance(node, list):
+        for item in node:
+            for var, refs in _kind_credential_vars(item).items():
+                found.setdefault(var, set()).update(refs)
+    elif isinstance(node, dict):
+        if "secretKeyRef" in (node.get("valueFrom") or {}):
+            ref = node["valueFrom"]["secretKeyRef"]
+            found[node["name"]] = {(ref["name"], ref["key"])}
+        for var, refs in _kind_credential_vars(list(node.values())).items():
+            found.setdefault(var, set()).update(refs)
+    return found
+
+
+def test_compose_and_kind_feed_vars_alike(local: list[Manifest], local_s3: list[Manifest]) -> None:
+    """Each Compose container variable with a credential reads the same Secret key on kind."""
+    by_env = {s.env: (s.secret, s.key) for s in load_secrets()}
+    compose = yaml.safe_load((REPO_ROOT / "deploy" / "docker" / "docker-compose.yml").read_text())["services"]
+    compose_vars: dict[str, set[tuple[str, str]]] = {}
+    for service in compose.values():
+        env = service.get("environment") or {}
+        pairs = env.items() if isinstance(env, dict) else (item.split("=", 1) for item in env)
+        for var, value in pairs:
+            for name in re.findall(r"\$\{(\w+)", str(value)):
+                if name in by_env:
+                    compose_vars.setdefault(var, set()).add(by_env[name])
+    kind_vars = _kind_credential_vars(local + local_s3)
+
+    assert compose_vars, "no Compose variable reads a credential"
+    assert {var: kind_vars.get(var) for var in compose_vars} == compose_vars
 
 
 def test_every_password_env_var_comes_from_a_secret(local: list[Manifest]) -> None:
@@ -196,13 +209,91 @@ def test_setup_job_and_marquez_read_the_same_marquez_password(local: list[Manife
     assert ref(setup, "SETUP_PASSWORDS__MARQUEZ") == ref(marquez, "MARQUEZ_DB_PASSWORD")
 
 
-def srdp_images(manifests: list[Manifest], registry: str) -> list[str]:
-    """Return every image built by this repo, on the given registry or the default one."""
+CATALOG_APPS = ("api", "duckdb-ui", "marimo", "streamlit")
+CODE_LOCATION = "srdp-dagster-user-deployments-cbs-example"
+
+
+@pytest.mark.parametrize("app", CATALOG_APPS)
+def test_apps_open_the_catalog_with_the_reader_role(local: list[Manifest], app: str) -> None:
+    """A SQL console must not hold the writer role, so each app reads the catalog as the read-only role."""
+    env = pod_env(local, "Deployment", app)
+    assert env["DUCKLAKE_PG_USER"]["value"] == "ducklake_reader"
+    assert secret_ref(env, "DUCKLAKE_PG_PASSWORD") == ("srdp-ducklake-pg-reader", "password")
+    assert env["DUCKLAKE_READ_ONLY"]["value"] == "true"
+
+
+def test_dagster_uses_the_writer_role(local: list[Manifest]) -> None:
+    """Only the Dagster code location writes the catalog, so it alone gets the writer Secret."""
+    env = pod_env(local, "Deployment", CODE_LOCATION)
+    assert env["DUCKLAKE_PG_USER"]["value"] == "ducklake_writer"
+    assert secret_ref(env, "DUCKLAKE_PG_PASSWORD") == ("srdp-ducklake-pg-writer", "password")
+
+
+def test_no_app_gets_writer_or_superuser(local: list[Manifest]) -> None:
+    """The apps read neither the writer Secret nor the Postgres superuser Secret."""
+    for app in CATALOG_APPS:
+        spec = find(local, "Deployment", app)["spec"]["template"]["spec"]
+        names = {
+            e["valueFrom"]["secretKeyRef"]["name"]
+            for c in containers(spec)
+            for e in c.get("env", [])
+            if "secretKeyRef" in e.get("valueFrom", {})
+        }
+        assert not names & {"srdp-ducklake-pg-writer", "srdp-postgres"}, app
+
+
+@pytest.mark.parametrize("values_file", ["values-local.yaml", "values-prod.example.yaml"])
+def test_only_setup_gets_the_superuser(values_file: str) -> None:
+    """In kind and in the prod example, no Deployment or Job but srdp-setup reads srdp-postgres."""
+    manifests = render("values.yaml", values_file)
+    users = {name for name, spec in pod_specs(manifests) if "srdp-postgres" in json.dumps(spec)}
+    assert users == {"srdp-setup"}
+
+
+def test_setup_job_sets_the_consumer_passwords(local: list[Manifest]) -> None:
+    """Setup resets each role to the password in the Secret that its consumer reads, as it does for Marquez."""
+    setup = pod_env(local, "Job", "srdp-setup")
+    code_location = pod_env(local, "Deployment", CODE_LOCATION)
+    marimo = pod_env(local, "Deployment", "marimo")
+    assert secret_ref(setup, "SETUP_PASSWORDS__DUCKLAKE_WRITER") == secret_ref(code_location, "DUCKLAKE_PG_PASSWORD")
+    assert secret_ref(setup, "SETUP_PASSWORDS__DUCKLAKE_READER") == secret_ref(marimo, "DUCKLAKE_PG_PASSWORD")
+
+
+def test_setup_job_uses_the_apps_data_path(local: list[Manifest]) -> None:
+    """The catalog keeps its data path, so setup gets the storage settings and the path of the consumers."""
+    job = find(local, "Job", "srdp-setup")["spec"]["template"]["spec"]
+    [container] = job["containers"]
+    assert {"configMapRef": {"name": "srdp-ducklake-storage"}} in container["envFrom"]
+    app_env = pod_env(local, "Deployment", "marimo")
+    setup_env = pod_env(local, "Job", "srdp-setup")
+    assert setup_env["DUCKLAKE_DATA_PATH"]["value"] == app_env["DUCKLAKE_DATA_PATH"]["value"]
+
+
+def test_apps_wait_for_the_catalog_tables(local: list[Manifest]) -> None:
+    """A read-only role cannot create the catalog, so an app waits until setup has, as the reader."""
+    spec = find(local, "Deployment", "marimo")["spec"]["template"]["spec"]
+    [wait] = [c for c in spec["initContainers"] if c["name"] == "wait-for-ducklake-db"]
+    assert "ducklake_metadata" in wait["command"][-1]
+    env = {e["name"]: e for e in wait["env"]}
+    assert env["PGUSER"]["value"] == "ducklake_reader"
+    assert secret_ref(env, "PGPASSWORD") == ("srdp-ducklake-pg-reader", "password")
+
+
+PROJECT_IMAGES = {"marimo", "cbs-example", "srdp-api", "streamlit"}
+
+
+def image_name(image: str) -> str:
+    """Return the repository name of an image, without registry, tag or digest."""
+    return image.rsplit("/", 1)[-1].split("@", maxsplit=1)[0].split(":", maxsplit=1)[0]
+
+
+def project_images(manifests: list[Manifest]) -> list[str]:
+    """Return every image of the example project in the manifests."""
     return [
         c["image"]
         for _, spec in pod_specs(manifests)
         for c in containers(spec)
-        if c["image"].startswith(registry) or "srdp-registry" in c["image"]
+        if image_name(c["image"]) in PROJECT_IMAGES
     ]
 
 
@@ -232,9 +323,8 @@ def test_the_justfile_registry_moves_every_srdp_image() -> None:
             "global.imagePullSecrets[0].name=registry-key",
         ),
     )
-    images = srdp_images(manifests, registry)
-    names = {image.rsplit("/", 1)[1].split(":")[0] for image in images}
-    assert names >= {"marimo", "srdp-etl", "srdp-api", "streamlit"}
+    images = project_images(manifests)
+    assert {image_name(image) for image in images} == PROJECT_IMAGES
     assert all(image.startswith(f"{registry}/") for image in images), images
     # The platform images SRDP publishes stay on their own registry.
     platform = {i for i in manifest_images(manifests) if i.startswith(f"{PLATFORM_REGISTRY}/")}
@@ -260,7 +350,17 @@ def test_chart_registry_defaults_match_srdp_toml(values_file: str) -> None:
     if "srdpRegistry" in values.get("global", {}):
         assert values["global"]["srdpRegistry"] == registry
     deployments = values["dagster"]["dagster-user-deployments"]["deployments"]
-    assert [d["image"]["repository"] for d in deployments] == [f"{registry}/srdp-etl"]
+    assert [d["image"]["repository"] for d in deployments] == [f"{registry}/cbs-example"]
+
+
+def test_default_registry_images_are_published() -> None:
+    """With the default registry, a release publishes every image the chart pulls from it."""
+    jobs = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "images.yml").read_text())["jobs"]
+    published = {entry["name"] for entry in jobs["build"]["strategy"]["matrix"]["include"]}
+    images = manifest_images(render("values.yaml", "values-prod.example.yaml"))
+    pulled = {image_name(i) for i in images if i.startswith((f"{DEFAULT_REGISTRY}/", f"{PLATFORM_REGISTRY}/"))}
+    assert pulled
+    assert pulled <= published, pulled - published
 
 
 def just_args(variable: str, *overrides: str) -> tuple[str, ...]:
@@ -300,46 +400,6 @@ def test_chart_domain_defaults_match_srdp_toml() -> None:
     )
 
 
-LOCAL_SECRET_READERS = ["marquez", "api", "duckdb-ui", "marimo", "streamlit"]
-SUBCHART_SECRET_READERS = [
-    "srdp-oauth2-proxy",
-    "srdp-zitadel",
-    "srdp-dagster-webserver",
-    "srdp-dagster-daemon",
-    "srdp-dagster-user-deployments-srdp-etl",
-]
-
-
-def pod_annotations(manifests: list[Manifest], name: str) -> dict[str, str]:
-    """Return the pod template annotations of the Deployment with this name."""
-    return find(manifests, "Deployment", name)["spec"]["template"]["metadata"].get("annotations") or {}
-
-
-@pytest.mark.parametrize("name", LOCAL_SECRET_READERS)
-def test_local_secret_change_rolls_chart_pods(local: list[Manifest], name: str) -> None:
-    """A secretKeyRef does not change the pod spec, so a checksum annotation rolls the pod instead."""
-    changed = render("values.yaml", "values-local.yaml", set_values=("localSecrets.marquez.dbPassword=changed",))
-    before = pod_annotations(local, name)["checksum/local-secrets"]
-    assert pod_annotations(changed, name)["checksum/local-secrets"] != before
-
-
-def test_default_render_has_no_local_secrets_checksum() -> None:
-    manifests = render("values.yaml")
-    for name in LOCAL_SECRET_READERS:
-        assert "checksum/local-secrets" not in pod_annotations(manifests, name), name
-
-
-@pytest.mark.parametrize("name", SUBCHART_SECRET_READERS)
-def test_local_deploy_rolls_subchart_pods_on_local_secret_change(name: str) -> None:
-    """Subcharts cannot hash the parent's Secrets, so local-deploy passes the checksum in."""
-    manifests = render(
-        "values.yaml",
-        "values-local.yaml",
-        set_values=tuple(just_evaluate("local_secrets_args", "--set", "local_secrets_sum", "abc")),
-    )
-    assert pod_annotations(manifests, name)["checksum/local-secrets"] == "abc"
-
-
 def test_setup_job_outlives_its_success(local: list[Manifest]) -> None:
     """Its logs are the evidence the troubleshooting docs point to, so only the next hook run replaces it."""
     job = find(local, "Job", "srdp-setup")
@@ -371,7 +431,7 @@ def test_staged_prod_recipes_deploy_only_what_their_name_says(variable: str, exp
 
 
 def test_writers_and_readers_mount_ducklake_data_at_the_same_path(local: list[Manifest]) -> None:
-    names = ["srdp-dagster-user-deployments-srdp-etl", "api", "duckdb-ui", "marimo", "streamlit"]
+    names = ["srdp-dagster-user-deployments-cbs-example", "api", "duckdb-ui", "marimo", "streamlit"]
     paths = set()
     for name in names:
         container = find(local, "Deployment", name)["spec"]["template"]["spec"]["containers"][0]
@@ -380,7 +440,7 @@ def test_writers_and_readers_mount_ducklake_data_at_the_same_path(local: list[Ma
 
 
 # DuckLake on S3 (values-local-s3.yaml). The apps must only ever see the read-only key.
-DUCKLAKE_WRITER = "srdp-dagster-user-deployments-srdp-etl"
+DUCKLAKE_WRITER = "srdp-dagster-user-deployments-cbs-example"
 DUCKLAKE_READERS = ["api", "duckdb-ui", "marimo", "streamlit"]
 READER_KEY = "srdp-ducklake-s3-reader"
 WRITER_KEY = "srdp-ducklake-s3-writer"
@@ -448,10 +508,10 @@ def test_s3_setup_job_gives_garage_exactly_the_keys_the_consumers_get(local_s3: 
     env = find(local_s3, "Job", "srdp-setup")["spec"]["template"]["spec"]["containers"][0]["env"]
     refs = {e["name"]: e["valueFrom"]["secretKeyRef"] for e in env if "valueFrom" in e}
     assert refs["SETUP_GARAGE__ADMIN_TOKEN"] == {"name": "srdp-garage", "key": "admin-token"}
-    assert refs["SETUP_GARAGE__WRITER_KEY_ID"] == {"name": WRITER_KEY, "key": "DUCKLAKE_S3_KEY_ID"}
-    assert refs["SETUP_GARAGE__WRITER_SECRET"] == {"name": WRITER_KEY, "key": "DUCKLAKE_S3_SECRET"}
-    assert refs["SETUP_GARAGE__READER_KEY_ID"] == {"name": READER_KEY, "key": "DUCKLAKE_S3_KEY_ID"}
-    assert refs["SETUP_GARAGE__READER_SECRET"] == {"name": READER_KEY, "key": "DUCKLAKE_S3_SECRET"}
+    assert refs["SETUP_GARAGE__WRITER_KEY_ID"] == {"name": WRITER_KEY, "key": "key-id"}
+    assert refs["SETUP_GARAGE__WRITER_SECRET"] == {"name": WRITER_KEY, "key": "secret"}
+    assert refs["SETUP_GARAGE__READER_KEY_ID"] == {"name": READER_KEY, "key": "key-id"}
+    assert refs["SETUP_GARAGE__READER_SECRET"] == {"name": READER_KEY, "key": "secret"}
     assert not [e["name"] for e in env if e["name"].startswith("GARAGE_")]
 
 
@@ -857,7 +917,7 @@ def test_every_chart_image_is_pinned(case: str) -> None:
     values_files, set_values = RENDERS[case]
     images = set(manifest_images(render(*values_files, set_values=set_values)))
     # Our own images are tagged with the release (or dev locally), which the next tests check.
-    own = {i for i in images if "srdp-registry/" in i or i.startswith(f"{PLATFORM_REGISTRY}/")}
+    own = {i for i in images if i.startswith((f"{DEFAULT_REGISTRY}/", f"{PLATFORM_REGISTRY}/"))}
     unpinned = {i for i in images if not is_pinned(i)} - own - UNPINNABLE
     assert not unpinned, unpinned
 
@@ -968,7 +1028,7 @@ def test_zitadel_never_gets_the_postgres_superuser(case: str) -> None:
     for kind, name in ZITADEL_PODS:
         spec = find(manifests, kind, name)["spec"]["template"]["spec"]
         dump = yaml.safe_dump(spec)
-        assert "postgres-password" not in dump, name
+        assert "srdp-postgres" not in dump, name
         assert "db-ssl-admin-crt" not in dump, name
         assert "ADMIN_PASSWORD" not in dump, name
         assert "postgres-cert" not in dump, name  # holds the server's private key
@@ -1112,3 +1172,110 @@ def test_login_gate_is_mandatory(gate: str, app: str) -> None:
     others = tuple(f"{a}.enabled=false" for a in GATED if a != app)
     error = render_error("values.yaml", set_values=(*others, f"{app}.enabled=true", f"{gate}.enabled=false"))
     assert f"mandatory while {app} runs" in error
+
+
+@pytest.mark.parametrize(
+    ("values_files", "required"),
+    [(("values.yaml",), True), (("values-prod.example.yaml",), True), (("values.yaml", "values-local.yaml"), False)],
+)
+def test_first_admin_must_change_password(values_files: tuple[str, ...], *, required: bool) -> None:
+    """Every install forces the change at first login, except the local dev deploy."""
+    config = find(render(*values_files), "ConfigMap", "srdp-zitadel-config-yaml")["data"]["zitadel-config-yaml"]
+    assert yaml.safe_load(config)["FirstInstance"]["Org"]["Human"]["PasswordChangeRequired"] is required
+
+
+def test_one_code_location_name_everywhere(local: list[Manifest]) -> None:
+    """The chart, the Compose workspace and the API default name the same Dagster code location."""
+    chart_name = yaml.safe_load((CHART_DIR / "values.yaml").read_text())["dagster"]["dagster-user-deployments"][
+        "deployments"
+    ][0]["name"]
+    workspace = yaml.safe_load((REPO_ROOT / "config" / "dagster" / "workspace.yaml").read_text())
+    api_env = pod_env(local, "Deployment", "api")
+    assert workspace["load_from"][0]["grpc_server"]["location_name"] == chart_name
+    assert api_env["DAGSTER_REPOSITORY_LOCATION"]["value"] == chart_name
+    # The API needs its extras, so only this test skips without them.
+    api_main = pytest.importorskip("srdp.api.main")
+    assert chart_name == api_main.DAGSTER_REPOSITORY_LOCATION
+
+
+# Flags that differ for a reason: the subchart's own ports and config file, oauth2-proxy
+# defaults that Compose spells out, and values that Compose and the chart each fill in.
+OAUTH2_PROXY_FLAGS_PER_TARGET = {
+    "config",
+    "https-address",
+    "metrics-address",
+    "cookie-expire",
+    "cookie-name",
+    "pass-authorization-header",
+    "pass-host-header",
+    "proxy-prefix",
+    "cookie-domain",
+    "whitelist-domain",
+    "oidc-issuer-url",
+    "extra-jwt-issuers",
+}
+
+
+def _flags(args: list[str]) -> dict[str, str]:
+    """Map each ``--flag=value`` to its value, with ``true`` for a bare ``--flag``."""
+    pairs = (arg.removeprefix("--").partition("=") for arg in args)
+    return {name: value or "true" for name, _, value in pairs if name not in OAUTH2_PROXY_FLAGS_PER_TARGET}
+
+
+def test_oauth2_proxy_flags_match_compose(local: list[Manifest]) -> None:
+    """oauth2-proxy runs with the same flags on both targets, apart from the listed ones."""
+    compose = yaml.safe_load((REPO_ROOT / "deploy" / "docker" / "docker-compose.yml").read_text())["services"]
+    proxy = find(local, "Deployment", "srdp-oauth2-proxy")["spec"]["template"]["spec"]["containers"][0]
+
+    assert _flags(proxy["args"]) == _flags(compose["oauth2-proxy"]["command"])
+    assert "--extra-jwt-issuers=https://auth.srdp.localhost=$(OAUTH2_PROXY_CLIENT_ID)" in proxy["args"]
+    assert "OAUTH2_PROXY_CLIENT_ID" in {env["name"] for env in proxy["env"]}
+
+
+def test_sign_in_returns_to_the_page(local: list[Manifest]) -> None:
+    """After sign-in the user lands on the page they asked for, on both targets."""
+    routes = yaml.safe_load((REPO_ROOT / "config" / "traefik" / "dynamic" / "srdp.yml").read_text())
+
+    assert routes["http"]["middlewares"]["zitadel-errors"]["errors"]["query"] == "/oauth2/sign_in?rd={url}"
+    assert find(local, "Middleware", "oauth-errors")["spec"]["errors"]["query"] == "/oauth2/sign_in?rd={url}"
+
+
+@pytest.mark.parametrize(
+    ("compose", "chart"), [("zitadel-auth", "oauth-auth"), ("zitadel-auth-token", "oauth-auth-token")]
+)
+def test_identity_headers_match_compose(local: list[Manifest], compose: str, chart: str) -> None:
+    """Traefik passes the same identity headers to the apps on both targets."""
+    routes = yaml.safe_load((REPO_ROOT / "config" / "traefik" / "dynamic" / "srdp.yml").read_text())
+    compose_headers = routes["http"]["middlewares"][compose]["forwardAuth"]["authResponseHeaders"]
+    chart_headers = find(local, "Middleware", chart)["spec"]["forwardAuth"]["authResponseHeaders"]
+    assert chart_headers == compose_headers
+
+
+def test_only_the_api_gets_the_token(local: list[Manifest]) -> None:
+    """The user's access token reaches the API and no other app, on both targets."""
+    header = "X-Auth-Request-Access-Token"
+    routes = yaml.safe_load((REPO_ROOT / "config" / "traefik" / "dynamic" / "srdp.yml").read_text())["http"]
+    with_token = {
+        name
+        for name, m in routes["middlewares"].items()
+        if header in m.get("forwardAuth", {}).get("authResponseHeaders", [])
+    }
+    compose = {name for name, r in routes["routers"].items() if with_token & set(r.get("middlewares", []))}
+    chart = {
+        m["metadata"]["name"]
+        for m in local
+        if m["kind"] == "Ingress"
+        and "oauth-auth-token@"
+        in m["metadata"].get("annotations", {}).get("traefik.ingress.kubernetes.io/router.middlewares", "")
+    }
+    assert compose == {"api"}
+    assert chart == {"api-ingress"}
+
+
+def test_gated_hosts_match_compose(local: list[Manifest]) -> None:
+    """The OIDC step gets the same hosts behind the login on both targets."""
+    routes = (REPO_ROOT / "config" / "traefik" / "dynamic" / "srdp.yml").read_text()
+    ingress = find(local, "Ingress", "auth-routes-ingress")
+
+    chart_hosts = {rule["host"] for rule in ingress["spec"]["rules"]}
+    assert chart_hosts == set(compose_gated_hosts(routes, "srdp.localhost"))

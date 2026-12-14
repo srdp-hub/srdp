@@ -32,7 +32,8 @@ icon: lucide/life-buoy
 ### OAuth login loops or 401s
 
 - Ensure `global.domain`, `zitadel.zitadel.configmapConfig.ExternalDomain`, and the `oauth2-proxy.extraArgs` cookie/whitelist domains all match the URL you are using.
-- Re-check the Zitadel client ID/secret and redirect URIs.
+- Run `just docker-oidc` or `just local-oidc` again.
+  It adds missing redirect URIs and gives OAuth2-Proxy the client of the Zitadel app.
 
 ### Browser rejects the self-signed cert
 
@@ -55,13 +56,20 @@ icon: lucide/life-buoy
 
 ### Dagster or Zitadel fails with `password authentication failed`
 
-- Cause: The role's password doesn't match its Secret, for example `dagster` and `srdp-dagster-postgresql` (key `postgresql-password`, locally `localSecrets.dagster.dbPassword` in `values-local.yaml`) or `zitadel` and `srdp-zitadel` (key `db-password`, locally `localSecrets.zitadel.dbPassword`), or the `srdp-setup` Job that creates and re-syncs it didn't run or failed.
+- Cause: The role's password doesn't match its Secret, for example `dagster` and `srdp-dagster` (key `postgresql-password`), `zitadel` and `srdp-zitadel` (key `db-password`), or `ducklake_writer` and `ducklake_reader` with `srdp-ducklake-pg-writer` and `srdp-ducklake-pg-reader` (key `password`), or the `srdp-setup` Job that creates and re-syncs it didn't run or failed.
 - Check the Job's logs with `kubectl -n srdp logs job/srdp-setup`.
   The Job stays until the next install or upgrade, so its logs show the last run, failed or successful.
   A missing `SETUP_PASSWORDS__<ROLE>` fails the Job before it touches Postgres.
 - Fix: rerun `helm upgrade` (or `just local-deploy`).
   The Job creates any missing role or database and resets every configured role's password, keeping existing data.
-- If the pods don't recover on their own, run `kubectl -n srdp rollout restart deploy/srdp-dagster-webserver deploy/srdp-dagster-webserver-read-only deploy/srdp-dagster-daemon deploy/srdp-dagster-user-deployments-srdp-etl`.
+- If the pods don't recover on their own, run `kubectl -n srdp rollout restart deploy/srdp-dagster-webserver deploy/srdp-dagster-webserver-read-only deploy/srdp-dagster-daemon deploy/srdp-dagster-user-deployments-cbs-example`.
+
+### An app fails with `permission denied for table ducklake_metadata`
+
+- Cause: The `ducklake_reader` role has no `SELECT` on the catalog tables, because the `srdp-setup` Job or service did not run or failed.
+- Fix: Check the logs of the setup Job (`kubectl -n srdp logs job/srdp-setup`) or service (`docker logs srdp-setup`) and rerun the deploy.
+  Setup grants the rights and creates the catalog tables on every run.
+- With `setup.manageDatabases: false`, grant the rights yourself, as the deployment page describes.
 
 ### Updated container image not picked up after rebuild
 

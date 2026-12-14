@@ -1,10 +1,12 @@
 [project]
 name = "srdp"
-version = "0.3.1"
+version = "0.4.0-rc.1"
 description = "Single Repo Data Platform: a composable, self-hostable data stack"
-license = { text = "Apache-2.0" }
+license = { text = "MPL-2.0" }
 authors = [
     { name = "Yannick Vinkesteijn" },
+    { name = "Daniel Kapitan" },
+    { name = "Thomas Start" },
 ]
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
@@ -112,6 +114,7 @@ ignore = [
     "TRY003",  # Long messages outside exception class
     "SIM102",  # Nested if statements
     "SIM108",  # Ternary operator
+    "CPY001",  # Copyright notice per file, LICENSE covers the repository
 ]
 fixable = ["ALL"]
 
@@ -129,6 +132,7 @@ strict = true
 
 [tool.ruff.lint.per-file-ignores]
 "scripts/*.py" = ["INP001"]  # standalone scripts, not a package
+"projects/*/notebooks/*.py" = ["PLR0917"]  # marimo passes a cell its dependencies as positional arguments
 "tests/**/*.py" = [
     "S101",    # assert in tests
     "S608",    # SQL in test assertions
@@ -180,7 +184,7 @@ invalid-return-type = "error"
 invalid-argument-type = "error"
 division-by-zero = "error"
 redundant-cast = "warn"
-invalid-method-override = "warn"
+incompatible-method-override = "warn"
 
 # ---------------------------------------------------------------------------
 # pytest
