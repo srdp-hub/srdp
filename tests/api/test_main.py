@@ -96,6 +96,20 @@ def test_concurrent_requests_each_get_their_own_result(setup_calls):
     assert not wrong, f"{len(wrong)} of {len(cases)} responses wrong or failed, first: {wrong[0]}"
 
 
+def test_one_request_at_a_time_gets_its_result(setup_calls):
+    for path, params, expected in _cases():
+        response = _get_all([(path, params)])[0]
+
+        assert response.status_code == httpx.codes.OK, f"{path}: {response.status_code} {response.text[:200]}"
+        assert response.json() == expected
+
+
+def test_missing_table_returns_404(setup_calls):
+    responses = _get_all([("/catalog/tables/alpha/nope", {}), ("/catalog/tables/alpha/nope/preview", {})])
+
+    assert [response.status_code for response in responses] == [httpx.codes.NOT_FOUND] * 2
+
+
 def test_requests_share_one_catalog_connection(setup_calls):
     first, second = (_get_all([request])[0] for request in [("/catalog/schemas", {}), ("/catalog/tables", {})])
 
