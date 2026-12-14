@@ -38,8 +38,7 @@ _conn: duckdb.DuckDBPyConnection | None = None
 def get_connection() -> duckdb.DuckDBPyConnection:
     """Return a new cursor on the shared DuckLake connection, creating that connection on first use.
 
-    A DuckDB connection must not be used by more than one thread at a time, and FastAPI runs sync
-    handlers on several threads. So each request takes its own cursor and closes it when done.
+    The caller closes the cursor.
 
     Returns:
         A DuckDB cursor with the ``ducklake`` catalog attached.
