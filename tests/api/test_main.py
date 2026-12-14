@@ -84,7 +84,8 @@ def _cases() -> list[tuple[str, dict, dict]]:
     return cases
 
 
-def test_concurrent_requests_each_get_their_own_result(setup_calls):
+def test_concurrent_requests_get_own_results(setup_calls):
+    """300 requests at the same time for two schemas each get the response of their own request."""
     cases = _cases() * 50
     responses = _get_all([(path, params) for path, params, _ in cases])
 
@@ -97,6 +98,7 @@ def test_concurrent_requests_each_get_their_own_result(setup_calls):
 
 
 def test_one_request_at_a_time_gets_its_result(setup_calls):
+    """Table list, info and preview of an existing table each return 200 and the expected result."""
     for path, params, expected in _cases():
         response = _get_all([(path, params)])[0]
 
@@ -105,12 +107,16 @@ def test_one_request_at_a_time_gets_its_result(setup_calls):
 
 
 def test_missing_table_returns_404(setup_calls):
-    responses = _get_all([("/catalog/tables/alpha/nope", {}), ("/catalog/tables/alpha/nope/preview", {})])
+    """Info and preview of a table that does not exist, one after the other, return the catalog's 404."""
+    for path in ["/catalog/tables/alpha/nope", "/catalog/tables/alpha/nope/preview"]:
+        response = _get_all([(path, {})])[0]
 
-    assert [response.status_code for response in responses] == [httpx.codes.NOT_FOUND] * 2
+        assert response.status_code == httpx.codes.NOT_FOUND, path
+        assert response.json() == {"detail": "Table alpha.nope not found"}
 
 
 def test_requests_share_one_catalog_connection(setup_calls):
+    """Two requests one after the other open the catalog connection once."""
     first, second = (_get_all([request])[0] for request in [("/catalog/schemas", {}), ("/catalog/tables", {})])
 
     assert first.json()["schemas"] == ["alpha", "beta", "main"]
