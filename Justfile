@@ -176,10 +176,10 @@ cis-chart:
 	out="cis-results/chart"
 	mkdir -p "$out"
 	helm template srdp deploy/kubernetes/srdp-chart --namespace '{{namespace}}' > "$out/srdp.yaml"
-	# The chart reaches the container through stdin, and the reports come back as a tar stream.
+	# The chart reaches the container through stdin.
 	{{kubescape_run}} --network none '{{kubescape_image}}' \
-		-c 'mkdir /tmp/scan && cd /tmp/scan && cat > srdp.yaml && kubescape scan framework "$1" srdp.yaml --use-artifacts-from /home/nonroot/.kubescape --keep-local --format json,sarif --output /tmp/report/kubescape --logger warning >&2 && tar -C /tmp/report -cf - .' \
-		kubescape '{{kubescape_framework}}' < "$out/srdp.yaml" | tar -C "$out" -xf -
+		-c 'mkdir /tmp/scan && cd /tmp/scan && cat > srdp.yaml && exec kubescape scan framework "$1" srdp.yaml --use-artifacts-from /home/nonroot/.kubescape --keep-local --format json --logger warning' \
+		kubescape '{{kubescape_framework}}' < "$out/srdp.yaml" > "$out/kubescape.json"
 	uv run python scripts/cis_benchmark.py check "$out/kubescape.json" '{{cis_accepted}}'
 
 # Scan the deployed kind stack for CIS Section 5 and write the results to cis-results/ (report only)

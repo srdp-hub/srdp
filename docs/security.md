@@ -59,8 +59,6 @@ An attacker finds little to use in it.
 - Dependabot alerts on vulnerable Python packages.
 - GitHub scans every push for secrets and blocks known credential formats.
 - Each accepted risk sits in `.trivyignore` with a reason and an expiry date.
-- kubescape checks the rendered Helm chart against Section 5 of the CIS Kubernetes Benchmark on every pull request that changes it.
-  A finding that `deploy/kubernetes/cis-accepted-findings.toml` does not accept fails the pull request.
 
 ### Release Evidence
 

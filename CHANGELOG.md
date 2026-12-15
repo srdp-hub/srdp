@@ -14,7 +14,7 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
   The renamed ones are in the table under Changed.
   A `.env` variable is now the Secret name without `srdp-` plus the key, so Compose and Kubernetes use one name for each credential.
 - `just cis-chart` checks the rendered Helm chart against Section 5 of the CIS Kubernetes Benchmark with kubescape (#202).
-  CI runs it on every pull request that changes the chart, and a finding that `deploy/kubernetes/cis-accepted-findings.toml` does not accept fails the pull request.
+  It fails on a finding that `deploy/kubernetes/cis-accepted-findings.toml` does not accept.
   `just cis-bench` scans the deployed kind stack and writes a summary that gives each finding an owner.
   `docs/cis-benchmark.md` records the baseline.
 

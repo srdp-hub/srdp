@@ -1,5 +1,5 @@
 # Failed CIS Section 5 controls that `just cis-chart` accepts in the rendered chart.
-# A failed control that no entry covers fails the check, also in CI.
+# A failed control that no entry covers fails the check.
 # Each entry needs a reason and an expiry date, so it gets looked at again.
 # From its expiry date on, an entry accepts nothing.
 # docs/cis-benchmark.md explains the findings.

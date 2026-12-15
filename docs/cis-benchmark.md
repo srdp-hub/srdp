@@ -30,7 +30,7 @@ The Helm chart ships everything that Section 5 checks, so SRDP checks that secti
 
 | Check | Command | Where it runs | What it scans | Result |
 |:---|:---|:---|:---|:---|
-| Chart check | `just cis-chart` | In CI on every pull request that changes the chart, and on your machine | The chart, rendered with its default values | Fails on a finding that is not accepted |
+| Chart check | `just cis-chart` | On your machine | The chart, rendered with its default values | Fails on a finding that is not accepted |
 | Live scan | `just cis-bench` | On your machine, against the kind stack | The deployed stack, through the Kubernetes API | Report only |
 
 The chart check needs no cluster, and it shows what SRDP ships.
@@ -55,8 +55,6 @@ Procedure:
 2. Read the findings in the output.
 
 The results are in `cis-results/chart/`.
-CI uploads the findings to the Security tab of GitHub for each pull request from this repository, for `main` and for the daily schedule.
-The locations of these findings point into the rendered chart, which is not in the repository.
 
 ### Accept a Finding
 
@@ -158,6 +156,8 @@ The operator or the managed service runs those checks, for example with kube-ben
 
 ## Scope and Limits
 
+- Both checks run on your machine only.
+  A follow-up issue adds the chart check to CI.
 - This page covers the Kubernetes target only.
   The CIS Docker Benchmark for the Docker Compose stack is a separate topic.
 - kubescape runs without its node agent, so it has no host data.
