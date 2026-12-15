@@ -3,7 +3,7 @@
 import importlib.util
 import json
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import date
 from pathlib import Path
 
@@ -51,7 +51,7 @@ def _kubescape(resource_id: str, resource: Mapping[str, object]) -> str:
 
 
 def _failed(report: str) -> dict[str, dict[str, list[str]]]:
-    failed = cis_benchmark.failed_by_owner(cis_benchmark.parse_kubescape(report))
+    failed = cis_benchmark.group_failures_by_owner(cis_benchmark.parse_kubescape(report), "srdp")
     return {owner.value: controls for owner, controls in failed.items()}
 
 
@@ -127,31 +127,38 @@ def test_empty_annotations_parse() -> None:
 
 
 TODAY = date(2026, 12, 15)
-CHART_REPORT = _kubescape("path=1/api=apps/v1//Deployment/api", {"kind": "Deployment", "metadata": {"name": "api"}})
+
+
+@pytest.fixture
+def unaccepted() -> Callable[[str], list[str]]:
+    """Check a chart scan in which CIS-5.1.6 fails for Deployment/api against an accepted findings file."""
+    chart = _kubescape("path=1/api=apps/v1//Deployment/api", {"kind": "Deployment", "metadata": {"name": "api"}})
+    report = cis_benchmark.parse_kubescape(chart)
+
+    def check(accepted: str) -> list[str]:
+        findings = cis_benchmark.find_unaccepted_findings(report, cis_benchmark.parse_accepted(accepted), TODAY)
+        return [str(finding) for finding in findings]
+
+    return check
 
 
 def _accepted(expires: str, reason: str = "Tracked in #1") -> str:
     return f'[[accepted]]\ncontrol = "CIS-5.1.6"\nresources = ["Deployment/api"]\nreason = "{reason}"\nexpires = {expires}\n'
 
 
-def _unaccepted(accepted: str) -> list[str]:
-    report = cis_benchmark.parse_kubescape(CHART_REPORT)
-    return cis_benchmark.unaccepted_findings(report, cis_benchmark.parse_accepted(accepted), TODAY)
-
-
-def test_new_finding_fails_check() -> None:
+def test_new_finding_fails_check(unaccepted: Callable[[str], list[str]]) -> None:
     """A failed Section 5 control without an accepted finding fails the chart check."""
-    assert _unaccepted("") == ["CIS-5.1.6 Deployment/api"]
+    assert unaccepted("") == ["CIS-5.1.6 Deployment/api"]
 
 
-def test_accepted_finding_passes_check() -> None:
+def test_accepted_finding_passes_check(unaccepted: Callable[[str], list[str]]) -> None:
     """A failed control that an unexpired entry accepts for that resource passes the chart check."""
-    assert _unaccepted(_accepted("2027-03-15")) == []
+    assert unaccepted(_accepted("2027-03-15")) == []
 
 
-def test_expired_acceptance_fails_check() -> None:
+def test_expired_acceptance_fails_check(unaccepted: Callable[[str], list[str]]) -> None:
     """An entry stops accepting a finding on its expiry date."""
-    assert _unaccepted(_accepted("2026-12-15")) == ["CIS-5.1.6 Deployment/api"]
+    assert unaccepted(_accepted("2026-12-15")) == ["CIS-5.1.6 Deployment/api"]
 
 
 def test_acceptance_needs_a_reason() -> None:

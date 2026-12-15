@@ -166,7 +166,7 @@ docker-down:
 kubescape_image := "quay.io/kubescape/kubescape-cli:v4.0.21@sha256:d10c4ead8317bba10834e42cbbb40d1939c55359846eafc95d0bc2cb1ca7fb2e"
 kubescape_framework := "cis-v1.12.0"
 
-kubescape_run := "docker run -i --rm --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp --entrypoint sh"
+kubescape_run := "docker run -i --rm --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp --env KS_SKIP_UPDATE_CHECK=true --entrypoint sh"
 cis_accepted := "deploy/kubernetes/cis-accepted-findings.toml"
 
 # Scan the rendered Helm chart for CIS Section 5 and fail on a finding that is not accepted
@@ -186,7 +186,7 @@ cis-chart:
 cis-bench:
 	#!/usr/bin/env bash
 	set -euo pipefail
-	if ! kubectl config use-context kind-srdp >/dev/null 2>&1 || ! helm status srdp --namespace '{{namespace}}' >/dev/null 2>&1; then
+	if ! helm status srdp --kube-context kind-srdp --namespace '{{namespace}}' >/dev/null 2>&1; then
 		echo "The srdp release is not deployed in kind. Run 'just local-deploy' first." >&2
 		exit 1
 	fi
@@ -200,11 +200,11 @@ cis-bench:
 	{
 		echo "git: $(git describe --always --dirty)"
 		echo "kind: $(kind version)"
-		echo "kubernetes: $(kubectl version | grep Server)"
+		echo "kubernetes: $(kubectl version --context kind-srdp | grep Server)"
 		echo "kubescape: {{kubescape_image}}"
 		echo "kubescape framework: {{kubescape_framework}}"
 	} > "$out/versions.txt"
-	uv run python scripts/cis_benchmark.py summary "$out"
+	uv run python scripts/cis_benchmark.py summary "$out" '{{namespace}}'
 
 # ─── Production / infra ───────────────────────────────────────────────────────
 

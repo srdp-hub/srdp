@@ -94,7 +94,7 @@ def test_every_chart_image_has_a_digest() -> None:
 
 
 def test_every_kind_node_image_has_a_digest() -> None:
-    """Without an image, the node runs whatever Kubernetes the installed kind binary defaults to."""
+    """Every node in a kind config names its image with a digest."""
     unpinned = [
         f"{path.name} {node['role']}: {node.get('image')}"
         for path in repo_files("deploy/kubernetes/kind-config*.yaml")

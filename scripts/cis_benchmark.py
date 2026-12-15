@@ -22,7 +22,6 @@ logger = logging.getLogger(__name__)
 KUBESCAPE_FILE = "kubescape.json"
 SUMMARY_FILE = "summary.md"
 SECTION_PREFIX = "CIS-5."
-SRDP_NAMESPACE = "srdp"
 SRDP_RELEASE = "srdp"
 HELM_RELEASE_ANNOTATION = "meta.helm.sh/release-name"
 
@@ -70,6 +69,21 @@ class KubernetesObject(BaseModel):
     namespace: str | None = None
     metadata: ObjectMetadata = Field(default_factory=ObjectMetadata)
     related_objects: list["KubernetesObject"] = Field(default_factory=list, alias="relatedObjects")
+
+    @property
+    def object_name(self) -> str | None:
+        """The name, from the metadata or from the top level of an RBAC subject."""
+        return self.metadata.name or self.name
+
+    @property
+    def object_namespace(self) -> str | None:
+        """The namespace, from the metadata or from the top level of an RBAC subject."""
+        return self.metadata.namespace or self.namespace
+
+    @property
+    def key(self) -> str:
+        """The resource as `Kind/name`, the form of the accepted findings file."""
+        return f"{self.kind}/{self.object_name}"
 
 
 class KubescapeFramework(BaseModel):
@@ -136,11 +150,26 @@ class ControlCounts(BaseModel):
     skipped: int
 
 
+class Finding(BaseModel, frozen=True):
+    """A failed control for one resource, as the accepted findings file names it."""
+
+    control: str
+    resource: str
+
+    def __str__(self) -> str:
+        """Return the finding as `CIS-ID Kind/name`."""
+        return f"{self.control} {self.resource}"
+
+
 class Failure(BaseModel):
     """A Section 5 control that failed for one resource."""
 
     control: str
     resource: KubernetesObject
+
+    def to_finding(self) -> Finding:
+        """Return the failure with the CIS ID of its control and the key of its resource."""
+        return Finding(control=self.control.split(" ", 1)[0], resource=self.resource.key)
 
 
 class AcceptedFinding(BaseModel):
@@ -189,7 +218,7 @@ def parse_accepted(text: str) -> list[AcceptedFinding]:
     return AcceptedFindings.model_validate(tomllib.loads(text)).accepted
 
 
-def in_section_5(control_name: str) -> bool:
+def is_section_5(control_name: str) -> bool:
     """Tell whether a kubescape control belongs to CIS Section 5.
 
     Args:
@@ -201,20 +230,8 @@ def in_section_5(control_name: str) -> bool:
     return control_name.startswith(SECTION_PREFIX)
 
 
-def control_id(control_name: str) -> str:
-    """Return the CIS ID of a kubescape control name, such as `CIS-5.1.2`.
-
-    Args:
-        control_name: A kubescape control name.
-
-    Returns:
-        The first word of the name.
-    """
-    return control_name.split(" ", 1)[0]
-
-
-def cis_order(control_name: str) -> list[int]:
-    """Sort key that puts CIS-5.1.2 before CIS-5.1.10.
+def parse_cis_numbers(control_name: str) -> list[int]:
+    """Parse the numbers of a CIS ID, as a sort key that puts CIS-5.1.2 before CIS-5.1.10.
 
     Args:
         control_name: A kubescape control name or a text that starts with a CIS ID.
@@ -235,7 +252,7 @@ def count_kubescape(report: KubescapeReport) -> ControlCounts:
     Returns:
         The control counts.
     """
-    statuses = Counter(control.status for control in report.summary.controls.values() if in_section_5(control.name))
+    statuses = Counter(control.status for control in report.summary.controls.values() if is_section_5(control.name))
     return ControlCounts(
         framework=", ".join(framework.name for framework in report.summary.frameworks),
         passed=statuses["passed"],
@@ -244,7 +261,7 @@ def count_kubescape(report: KubescapeReport) -> ControlCounts:
     )
 
 
-def failures(report: KubescapeReport) -> list[Failure]:
+def list_failures(report: KubescapeReport) -> list[Failure]:
     """List every Section 5 control that failed, with its resource.
 
     Args:
@@ -265,34 +282,34 @@ def failures(report: KubescapeReport) -> list[Failure]:
         found += [
             Failure(control=control.name, resource=resources[result.resource_id])
             for control in result.controls
-            if control.status.status == "failed" and in_section_5(control.name)
+            if control.status.status == "failed" and is_section_5(control.name)
         ]
     return found
 
 
-def classify_owner(resource: KubernetesObject) -> Owner:
+def classify_owner(resource: KubernetesObject, namespace: str) -> Owner:
     """Decide who can act on a finding for a resource.
 
     Args:
         resource: The scanned resource.
+        namespace: The namespace of the SRDP deployment.
 
     Returns:
         The SRDP core when the resource or one of its related objects is in
-        the srdp namespace, is that namespace, or belongs to the srdp Helm
+        that namespace, is that namespace, or belongs to the srdp Helm
         release. Otherwise the operator of the cluster.
     """
     for candidate in (resource, *resource.related_objects):
-        namespace = candidate.metadata.namespace or candidate.namespace
         if (
-            namespace == SRDP_NAMESPACE
-            or (candidate.kind == "Namespace" and candidate.metadata.name == SRDP_NAMESPACE)
+            candidate.object_namespace == namespace
+            or (candidate.kind == "Namespace" and candidate.object_name == namespace)
             or candidate.metadata.annotations.get(HELM_RELEASE_ANNOTATION) == SRDP_RELEASE
         ):
             return Owner.CORE
     return Owner.CLUSTER
 
 
-def describe(resource: KubernetesObject) -> str:
+def describe_resource(resource: KubernetesObject) -> str:
     """Name a resource as `Kind namespace/name`, with its related objects.
 
     Args:
@@ -301,42 +318,31 @@ def describe(resource: KubernetesObject) -> str:
     Returns:
         A short label for the summary.
     """
-    name = resource.metadata.name or resource.name
-    namespace = resource.metadata.namespace or resource.namespace
+    name, namespace = resource.object_name, resource.object_namespace
     label = f"{resource.kind} {namespace}/{name}" if namespace else f"{resource.kind} {name}"
     if resource.related_objects:
-        label += " (" + ", ".join(describe(related) for related in resource.related_objects) + ")"
+        label += " (" + ", ".join(describe_resource(related) for related in resource.related_objects) + ")"
     return label
 
 
-def resource_key(resource: KubernetesObject) -> str:
-    """Name a resource as `Kind/name`, the form of the accepted findings file.
-
-    Args:
-        resource: The scanned resource.
-
-    Returns:
-        The key of the resource.
-    """
-    return f"{resource.kind}/{resource.metadata.name or resource.name}"
-
-
-def failed_by_owner(report: KubescapeReport) -> dict[Owner, dict[str, list[str]]]:
+def group_failures_by_owner(report: KubescapeReport, namespace: str) -> dict[Owner, dict[str, list[str]]]:
     """Group the failed resources by owner and control.
 
     Args:
         report: The parsed kubescape report.
+        namespace: The namespace of the SRDP deployment.
 
     Returns:
         For each owner with a failure, the failed resources per control name.
     """
     failed: defaultdict[Owner, defaultdict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
-    for failure in failures(report):
-        failed[classify_owner(failure.resource)][failure.control].append(describe(failure.resource))
+    for failure in list_failures(report):
+        owner = classify_owner(failure.resource, namespace)
+        failed[owner][failure.control].append(describe_resource(failure.resource))
     return {owner: dict(controls) for owner, controls in failed.items()}
 
 
-def unaccepted_findings(report: KubescapeReport, accepted: list[AcceptedFinding], today: date) -> list[str]:
+def find_unaccepted_findings(report: KubescapeReport, accepted: list[AcceptedFinding], today: date) -> list[Finding]:
     """List the failures that no unexpired accepted finding covers.
 
     Args:
@@ -345,27 +351,29 @@ def unaccepted_findings(report: KubescapeReport, accepted: list[AcceptedFinding]
         today: The date of the check. An entry accepts nothing from its expiry date on.
 
     Returns:
-        Each uncovered failure as `CIS-ID Kind/name`, in CIS order.
+        Each uncovered failure, in CIS order.
     """
-    covered = {(entry.control, resource) for entry in accepted if entry.expires > today for resource in entry.resources}
-    found = {
-        f"{control_id(failure.control)} {resource_key(failure.resource)}"
-        for failure in failures(report)
-        if (control_id(failure.control), resource_key(failure.resource)) not in covered
+    covered = {
+        Finding(control=entry.control, resource=resource)
+        for entry in accepted
+        if entry.expires > today
+        for resource in entry.resources
     }
-    return sorted(found, key=lambda finding: (cis_order(finding), finding))
+    found = {failure.to_finding() for failure in list_failures(report)} - covered
+    return sorted(found, key=lambda finding: (parse_cis_numbers(finding.control), finding.resource))
 
 
-def render_summary(report: KubescapeReport) -> str:
+def render_summary(report: KubescapeReport, counts: ControlCounts, namespace: str) -> str:
     """Render the Section 5 counts and the failed controls per owner as Markdown.
 
     Args:
         report: The parsed kubescape report.
+        counts: The Section 5 control counts of the report.
+        namespace: The namespace of the SRDP deployment.
 
     Returns:
         The Markdown summary.
     """
-    counts = count_kubescape(report)
     lines = [
         "# CIS Kubernetes Benchmark, Section 5",
         "",
@@ -373,23 +381,22 @@ def render_summary(report: KubescapeReport) -> str:
         "|:---|---:|---:|---:|",
         f"| {counts.framework} | {counts.passed} | {counts.failed} | {counts.skipped} |",
     ]
-    failed = failed_by_owner(report)
+    failed = group_failures_by_owner(report, namespace)
     for owner in Owner:
         lines += ["", f"## Failed: {owner.value}", ""]
         controls = failed.get(owner, {})
-        for name in sorted(controls, key=cis_order):
+        for name in sorted(controls, key=parse_cis_numbers):
             lines.append(f"- {name}")
             lines += [f"    - {resource}" for resource in controls[name]]
     return "\n".join(lines) + "\n"
 
 
-def log_counts(report: KubescapeReport) -> None:
+def log_counts(counts: ControlCounts) -> None:
     """Log the Section 5 control counts of a report.
 
     Args:
-        report: The parsed kubescape report.
+        counts: The Section 5 control counts.
     """
-    counts = count_kubescape(report)
     logger.info(
         "kubescape %s, Section 5: %d controls passed, %d failed, %d skipped",
         counts.framework,
@@ -399,20 +406,18 @@ def log_counts(report: KubescapeReport) -> None:
     )
 
 
-def summarize(results: Path) -> int:
+def summarize(results: Path, namespace: str) -> None:
     """Write `summary.md` in a results folder of `just cis-bench`.
 
     Args:
         results: The results folder.
-
-    Returns:
-        0 when the summary is written.
+        namespace: The namespace of the SRDP deployment.
     """
     report = parse_kubescape((results / KUBESCAPE_FILE).read_text())
-    (results / SUMMARY_FILE).write_text(render_summary(report))
-    log_counts(report)
+    counts = count_kubescape(report)
+    (results / SUMMARY_FILE).write_text(render_summary(report, counts, namespace))
+    log_counts(counts)
     logger.info("Summary written to %s", results / SUMMARY_FILE)
-    return 0
 
 
 def check(report_file: Path, accepted_file: Path) -> int:
@@ -426,9 +431,9 @@ def check(report_file: Path, accepted_file: Path) -> int:
         0 when every failure is accepted, 1 otherwise.
     """
     report = parse_kubescape(report_file.read_text())
-    log_counts(report)
+    log_counts(count_kubescape(report))
     today = datetime.now(UTC).date()
-    unaccepted = unaccepted_findings(report, parse_accepted(accepted_file.read_text()), today)
+    unaccepted = find_unaccepted_findings(report, parse_accepted(accepted_file.read_text()), today)
     for finding in unaccepted:
         logger.error("Not accepted: %s", finding)
     if unaccepted:
@@ -453,12 +458,14 @@ def main() -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     summary_parser = commands.add_parser("summary", help="write summary.md for a live scan")
     summary_parser.add_argument("results", type=Path, help="the results folder of just cis-bench")
+    summary_parser.add_argument("namespace", help="the namespace of the SRDP deployment")
     check_parser = commands.add_parser("check", help="check a chart scan against the accepted findings")
     check_parser.add_argument("report", type=Path, help="the kubescape JSON of the chart scan")
     check_parser.add_argument("accepted", type=Path, help="the accepted findings file")
     args = parser.parse_args()
     if args.command == "summary":
-        return summarize(args.results)
+        summarize(args.results, args.namespace)
+        return 0
     return check(args.report, args.accepted)
 
 
