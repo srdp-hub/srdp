@@ -103,3 +103,4 @@ Report a vulnerability through [GitHub's private vulnerability reporting](https:
 The [security policy](https://github.com/srdp-hub/srdp/blob/main/SECURITY.md) has the details.
 SRDP does not claim compliance with a standard.
 The controls on this page can support the supply chain part of an assessment under NEN 7510, ISO 27001, NIS2 or the EU Cyber Resilience Act.
+The [CIS Kubernetes Benchmark](cis-benchmark.md) page measures the SRDP core against Section 5 of CIS and says who can act on each finding.

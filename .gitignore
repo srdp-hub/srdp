@@ -39,6 +39,9 @@ kubeconfig.yaml
 values-prod.yaml
 charts/
 
+# Raw output of `just cis-bench` and `just cis-chart`
+cis-results/
+
 # Python
 __pycache__/
 .pytest_cache/

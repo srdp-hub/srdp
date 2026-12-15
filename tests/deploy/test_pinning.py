@@ -93,6 +93,25 @@ def test_every_chart_image_has_a_digest() -> None:
     assert not unpinned, unpinned
 
 
+def test_every_kind_node_image_has_a_digest() -> None:
+    """Every node in a kind config names its image with a digest."""
+    unpinned = [
+        f"{path.name} {node['role']}: {node.get('image')}"
+        for path in repo_files("deploy/kubernetes/kind-config*.yaml")
+        for node in yaml.safe_load(path.read_text())["nodes"]
+        if not DIGEST.search(node.get("image", ""))
+    ]
+    assert not unpinned, unpinned
+
+
+def test_every_justfile_image_has_a_digest() -> None:
+    """The third-party images a recipe runs, set as `<name>_image` variables, carry a digest."""
+    images = dict(re.findall(r'^(\w+_image)\s*:=\s*"([^"]+)"', (REPO_ROOT / "Justfile").read_text(), re.MULTILINE))
+    assert "kubescape_image" in images, images
+    unpinned = [f"{name}: {image}" for name, image in images.items() if not DIGEST.search(image)]
+    assert not unpinned, unpinned
+
+
 def test_every_workflow_action_is_pinned_to_a_commit() -> None:
     """A tag such as v4 can move to different code, a commit SHA cannot."""
     unpinned = []

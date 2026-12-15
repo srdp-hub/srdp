@@ -13,9 +13,14 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
   On an existing kind cluster, `just local-deploy` keeps each Secret whose name and key did not change.
   The renamed ones are in the table under Changed.
   A `.env` variable is now the Secret name without `srdp-` plus the key, so Compose and Kubernetes use one name for each credential.
+- `just cis-chart` checks the rendered Helm chart against Section 5 of the CIS Kubernetes Benchmark with kubescape (#202).
+  It fails on a finding that `deploy/kubernetes/cis-accepted-findings.toml` does not accept.
+  `just cis-bench` scans the deployed kind stack and writes a summary that gives each finding an owner.
+  `docs/cis-benchmark.md` records the baseline.
 
 ### Changed
 
+- The kind cluster runs the node image `kindest/node:v1.37.0`, pinned by digest, whatever kind binary is installed.
 - The example project's code location and image are called `cbs-example` instead of `srdp-etl`.
   The default registry in `srdp.toml` and the chart is `ghcr.io/srdp-hub`.
   Every release now publishes the example images there too (`cbs-example`, `srdp-api`, `marimo` and `streamlit`), so a fresh install from the defaults pulls every image.
