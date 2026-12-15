@@ -323,8 +323,10 @@ def test_initialize_catalog_attaches_once(monkeypatch: pytest.MonkeyPatch) -> No
     initialize_catalog(_settings(pg_user="ducklake_writer", pg_db="ducklake", data_path="/data/ducklake"))
 
     attach = [s for s in conn.statements if s.startswith("ATTACH")]
+    [secret] = [s for s in conn.statements if s.startswith("CREATE OR REPLACE TEMPORARY SECRET ducklake_pg")]
     assert len(attach) == 1
-    assert "user=''ducklake_writer''" in attach[0]
+    assert "USER 'ducklake_writer'" in secret
+    assert "DATABASE 'ducklake'" in secret
     assert "DATA_PATH '/data/ducklake'" in attach[0]
     assert conn.closed
 
@@ -348,19 +350,13 @@ def test_an_s3_catalog_loads_httpfs(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
-def test_password_is_quoted_for_libpq() -> None:
-    """A space, quote or backslash in the password stays inside its libpq value."""
-    settings = DuckLakeSettings(_env_file=None, pg_password="a b'c\\d")  # noqa: S106  # throwaway test value
+def test_attach_names_the_secret_not_the_password(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The ATTACH takes the catalog credentials from a secret, so its text holds no password."""
+    conn = _RecordingConnection(autoinstall=False)
+    monkeypatch.setattr(duckdb, "connect", lambda: conn)
 
-    assert "password='a b\\'c\\\\d'" in settings.pg_connection_string
+    initialize_catalog(DuckLakeSettings(_env_file=None, pg_password="Top'Secret"))  # noqa: S106  # throwaway test value
 
-
-def test_attach_error_masks_the_password(sleeps: list[float]) -> None:
-    """DuckDB repeats the connection string in a failed attach, so the password is masked."""
-    conn = _ScriptedConnection(duckdb.IOException("Unable to connect at \"user='u' password='Top\\'Secret'\""))
-
-    with pytest.raises(duckdb.IOException) as raised:
-        _attach_with_retry(conn, "ATTACH 'ducklake:...' AS ducklake", secret="Top'Secret")  # noqa: S106  # throwaway test value
-
-    assert "Top" not in str(raised.value)
-    assert raised.value.__cause__ is None
+    [attach] = [s for s in conn.statements if s.startswith("ATTACH")]
+    assert "Top" not in attach
+    assert "METADATA_PARAMETERS MAP {'SECRET': 'ducklake_pg'}" in attach
