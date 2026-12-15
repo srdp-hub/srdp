@@ -149,6 +149,9 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
   Its role no longer uses the literal password `marquez`, and its config no longer holds the unused OpenSearch settings.
 - Chart templates read the Postgres host from `global.postgresqlHost`, so production's `db-postgresql-primary` works without template edits.
 - CI installs the `dbt` extra, so `ty` can resolve the dbt-duckdb plugin's imports.
+- `ty` checks `projects/` too, in the pre-commit hook, `just typecheck` and CI.
+  CI's pre-commit job installs the `streamlit` and `marimo` groups, so `ty` can resolve the imports of the example apps.
+  Code that you copied into `projects/` must now pass `ty`.
 - The cbs-example dbt profile attaches DuckLake through `srdp.io.dbt_plugin` and holds no storage settings of its own.
 - `just local-deploy` passes extra arguments to both of its `helm` calls.
 - On Kubernetes, each database consumer waits in an init container until it can log in to its own database with its own password.
