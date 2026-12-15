@@ -125,6 +125,28 @@
     },
     {
       "customType": "regex",
+      "description": "The kind node image, written as 'image: name:tag@digest'.",
+      "managerFilePatterns": [
+        "/^deploy/kubernetes/kind-config.*\\.yaml$/"
+      ],
+      "matchStrings": [
+        "image:\\s*(?<depName>[^\\s:@]+):(?<currentValue>[^\\s@]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "Images that a Justfile recipe runs, written as '<name>_image := \"name:tag@digest\"'.",
+      "managerFilePatterns": [
+        "/^Justfile$/"
+      ],
+      "matchStrings": [
+        "_image\\s*:=\\s*\"(?<depName>[^\\s\":@]+):(?<currentValue>[^\\s\"@]+)@(?<currentDigest>sha256:[a-f0-9]{64})\""
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
       "description": "Images in deploy/mirror.yaml, written as 'source: name:tag@digest'.",
       "managerFilePatterns": [
         "/^deploy/mirror\\.yaml$/"

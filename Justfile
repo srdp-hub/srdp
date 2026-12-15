@@ -160,6 +160,52 @@ docker-oidc:
 docker-down:
 	cd deploy/docker && SRDP_DOMAIN='{{domain}}' docker compose down
 
+# ─── CIS benchmark ────────────────────────────────────────────────────────────
+
+# The kubescape CLI image, with the CIS frameworks built in at /home/nonroot/.kubescape.
+kubescape_image := "quay.io/kubescape/kubescape-cli:v4.0.21@sha256:d10c4ead8317bba10834e42cbbb40d1939c55359846eafc95d0bc2cb1ca7fb2e"
+kubescape_framework := "cis-v1.12.0"
+
+kubescape_run := "docker run -i --rm --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp --entrypoint sh"
+cis_accepted := "deploy/kubernetes/cis-accepted-findings.toml"
+
+# Scan the rendered Helm chart for CIS Section 5 and fail on a finding that is not accepted
+cis-chart:
+	#!/usr/bin/env bash
+	set -euo pipefail
+	out="cis-results/chart"
+	mkdir -p "$out"
+	helm template srdp deploy/kubernetes/srdp-chart --namespace '{{namespace}}' > "$out/srdp.yaml"
+	# The chart reaches the container through stdin, and the reports come back as a tar stream.
+	{{kubescape_run}} --network none '{{kubescape_image}}' \
+		-c 'mkdir /tmp/scan && cd /tmp/scan && cat > srdp.yaml && kubescape scan framework "$1" srdp.yaml --use-artifacts-from /home/nonroot/.kubescape --keep-local --format json,sarif --output /tmp/report/kubescape --logger warning >&2 && tar -C /tmp/report -cf - .' \
+		kubescape '{{kubescape_framework}}' < "$out/srdp.yaml" | tar -C "$out" -xf -
+	uv run python scripts/cis_benchmark.py check "$out/kubescape.json" '{{cis_accepted}}'
+
+# Scan the deployed kind stack for CIS Section 5 and write the results to cis-results/ (report only)
+cis-bench:
+	#!/usr/bin/env bash
+	set -euo pipefail
+	if ! kubectl config use-context kind-srdp >/dev/null 2>&1 || ! helm status srdp --namespace '{{namespace}}' >/dev/null 2>&1; then
+		echo "The srdp release is not deployed in kind. Run 'just local-deploy' first." >&2
+		exit 1
+	fi
+	out="cis-results/$(date -u +%Y%m%dT%H%M%SZ)"
+	mkdir -p "$out"
+	# The kubeconfig reaches the container through stdin and lives only in its /tmp.
+	# kubescape redacts Secret values in its output and reports nothing to a backend.
+	kind get kubeconfig --internal --name srdp | {{kubescape_run}} --network kind '{{kubescape_image}}' \
+		-c 'umask 077 && cat > /tmp/kubeconfig && exec kubescape scan framework "$1" --kubeconfig /tmp/kubeconfig --include-namespaces "$2" --use-artifacts-from /home/nonroot/.kubescape --keep-local --format json --logger warning' \
+		kubescape '{{kubescape_framework}}' '{{namespace}}' > "$out/kubescape.json"
+	{
+		echo "git: $(git describe --always --dirty)"
+		echo "kind: $(kind version)"
+		echo "kubernetes: $(kubectl version | grep Server)"
+		echo "kubescape: {{kubescape_image}}"
+		echo "kubescape framework: {{kubescape_framework}}"
+	} > "$out/versions.txt"
+	uv run python scripts/cis_benchmark.py summary "$out"
+
 # ─── Production / infra ───────────────────────────────────────────────────────
 
 # Provision the Scaleway cluster with OpenTofu

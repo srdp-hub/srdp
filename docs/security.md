@@ -59,6 +59,8 @@ An attacker finds little to use in it.
 - Dependabot alerts on vulnerable Python packages.
 - GitHub scans every push for secrets and blocks known credential formats.
 - Each accepted risk sits in `.trivyignore` with a reason and an expiry date.
+- kubescape checks the rendered Helm chart against Section 5 of the CIS Kubernetes Benchmark on every pull request that changes it.
+  A finding that `deploy/kubernetes/cis-accepted-findings.toml` does not accept fails the pull request.
 
 ### Release Evidence
 
@@ -103,3 +105,4 @@ Report a vulnerability through [GitHub's private vulnerability reporting](https:
 The [security policy](https://github.com/srdp-hub/srdp/blob/main/SECURITY.md) has the details.
 SRDP does not claim compliance with a standard.
 The controls on this page can support the supply chain part of an assessment under NEN 7510, ISO 27001, NIS2 or the EU Cyber Resilience Act.
+The [CIS Kubernetes Benchmark](cis-benchmark.md) page measures the SRDP core against Section 5 of CIS and says who can act on each finding.
