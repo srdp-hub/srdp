@@ -157,7 +157,7 @@ The operator or the managed service runs those checks, for example with kube-ben
 ## Scope and Limits
 
 - Both checks run on your machine only.
-  A follow-up issue adds the chart check to CI.
+  Issue #207 adds the chart check to CI.
 - This page covers the Kubernetes target only.
   The CIS Docker Benchmark for the Docker Compose stack is a separate topic.
 - kubescape runs without its node agent, so it has no host data.
