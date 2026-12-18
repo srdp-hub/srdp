@@ -454,6 +454,10 @@ jobs:
           path: digests
           merge-multiple: true
 
+      - uses: regclient/actions/regctl-installer@dd58ad94f76adb73d8ac1bf75ed25f01545d5b32 # v0.2.0
+        with:
+          release: v0.11.7
+
       - name: Pull every image anonymously
         env:
           VERSION: ${{ needs.version.outputs.version }}
@@ -461,7 +465,9 @@ jobs:
           failed=0
           for file in digests/*; do
             name="$(basename "$file")"
-            if ! skopeo inspect --raw "docker://ghcr.io/srdp-hub/$name:$VERSION" > /dev/null 2>&1; then
+            # Empty configs, so regctl uses no login.
+            if ! DOCKER_CONFIG="$(mktemp -d)" REGCTL_CONFIG="$(mktemp -d)/config.json" \
+              regctl image digest "ghcr.io/srdp-hub/$name:$VERSION" > /dev/null 2>&1; then
               echo "::error::ghcr.io/srdp-hub/$name:$VERSION cannot be pulled without a login. A new GitHub package is private. Set its visibility to public in the package settings (https://github.com/orgs/srdp-hub/packages/container/$name/settings), then re-run this job."
               failed=1
             fi
