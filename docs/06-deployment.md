@@ -5,6 +5,11 @@ icon: lucide/cloud-cog
 
 # Cloud Deployment (Scaleway)
 
+This runbook describes the current Scaleway setup with OpenTofu and Helm.
+[ADR-0019](adr/0019-scaleway-reference-deployment.md) proposes the design of the Scaleway reference deployment that replaces it.
+[ADR-0017](adr/0017-core-platform-and-reference-deployments.md) moves this runbook to `reference-deployments/scaleway/`.
+The [platform overview](02-platform-overview.md#core-platform-and-reference-deployments) defines which responsibilities belong to the core and which belong to the operator.
+
 This runbook uses OpenTofu to provision infrastructure and Helm to deploy the chart on Scaleway Kapsule (mutualized). All `just` commands should be run from the **repository root**. Steps that require manual commands specify their working directory explicitly.
 
 If you are new to Kubernetes, read the [Kubernetes primer](10-kubernetes-primer.md) first.
