@@ -23,7 +23,6 @@ Compose would also have to copy cluster mechanisms that do not fit one host, whe
 Some insecure defaults are shared by both targets today.
 
 - The Compose and Helm base configurations let OAuth2-Proxy skip issuer verification and TLS certificate verification for the OIDC provider.
-- Both base configurations waive the change of the first admin password, and the production chart example repeats that setting.
 
 Other differences come from the profiles of one target.
 
