@@ -67,24 +67,18 @@ dhi-login:
 
 # Build all images, tagged dev, and load them into kind
 kind-load-images: kind-up
-	docker build -t {{platform_registry}}/srdp-setup:dev -f deploy/docker/srdp-setup.Dockerfile .
-	docker build -t {{platform_registry}}/dagster-webserver:dev -f deploy/docker/dagster-webserver.Dockerfile .
-	docker build -t {{platform_registry}}/duckdb-ui:dev --build-arg DUCKDB_EXTENSIONS="${DUCKDB_EXTENSIONS:-}" -f services/duckdb-ui/Dockerfile .
-	docker build -t {{platform_registry}}/hub:dev services/hub
-	docker build -t {{registry}}/marimo:dev -f projects/cbs-example/notebooks/Dockerfile .
-	docker build -t {{registry}}/cbs-example:dev -f projects/cbs-example/Dockerfile .
-	docker build -t {{registry}}/srdp-api:dev -f projects/cbs-example/api/Dockerfile .
-	docker build -t {{registry}}/streamlit:dev -f projects/cbs-example/streamlit/Dockerfile .
-	kind load docker-image \
-		{{platform_registry}}/srdp-setup:dev \
-		{{platform_registry}}/dagster-webserver:dev \
-		{{platform_registry}}/duckdb-ui:dev \
-		{{platform_registry}}/hub:dev \
-		{{registry}}/marimo:dev \
-		{{registry}}/cbs-example:dev \
-		{{registry}}/srdp-api:dev \
-		{{registry}}/streamlit:dev \
-		--name srdp
+	#!/usr/bin/env bash
+	set -euo pipefail
+	images=$(uv run --no-project python scripts/images.py local)
+	tags=()
+	while IFS=$'\t' read -r name context dockerfile registry build_args; do
+		if [ "$registry" = "platform" ]; then tag="{{platform_registry}}/$name:dev"; else tag="{{registry}}/$name:dev"; fi
+		args=()
+		for arg in ${build_args//,/ }; do args+=(--build-arg "$arg=${!arg:-}"); done
+		docker build -t "$tag" -f "$dockerfile" ${args[@]+"${args[@]}"} "$context"
+		tags+=("$tag")
+	done <<< "$images"
+	kind load docker-image "${tags[@]}" --name srdp
 
 # Trust mkcert's local CA (no-op once done) and generate TLS certs for the kind stack
 local-tls: kind-up
