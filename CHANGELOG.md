@@ -218,6 +218,9 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
   The local mkcert certificate no longer loads in production, where its absence broke every TLS handshake.
   A production run now stops at startup when `ACME_EMAIL` is missing.
 - Git ignores `deploy/docker/letsencrypt/`, where Traefik keeps the Let's Encrypt account and certificate keys.
+- Concurrent requests to the API's catalog endpoints no longer fail or return a wrong result (#168).
+  Each request now uses its own cursor on the shared DuckLake connection.
+- The API's table info and preview endpoints no longer return 500 for every existing table on DuckDB 2.0.
 
 ## [0.3.1] - 2026-09-27
 
