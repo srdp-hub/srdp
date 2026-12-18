@@ -13,7 +13,7 @@ Today a release publishes the Python package to PyPI and the platform images and
 The chart is not published anywhere, so a deployment needs a checkout of this repository to install it.
 [ADR-0017](./0017-core-platform-and-reference-deployments.md) lets a reference deployment depend only on what a release publishes.
 
-The secrets also follow different paths today, and Compose and Kubernetes handle them differently, as #69 describes.
+The secrets also follow different paths today, and Compose and Kubernetes handle them differently.
 
 ## Considered Options
 
@@ -45,7 +45,7 @@ Chosen option: "The chart as OCI on ghcr.io", because one release then gives one
 ### A release and the deployments
 
 The release contract of ADR-0017 joins the public surface that [ADR-0001](./0001-platform-architecture-and-distribution.md) puts under semantic versioning.
-That contract is the chart values, the Secrets with fixed names, the IngressClass `srdp-traefik` and the Service names `srdp-<component>`.
+That contract is the chart values, the Secrets with fixed names, the IngressClass `srdp-traefik` and the chart's fixed Service names (such as `srdp-dagster-webserver` for subcharts and `api`, `marimo`, `streamlit`, `hub`, `duckdb-ui`, `marquez-web` for chart templates).
 A change that breaks the contract is a breaking change.
 While SRDP is below version 1.0, a breaking change bumps the minor version, and the release notes describe the migration.
 
@@ -69,10 +69,10 @@ The handling of secrets is partly core and partly deployment.
 
 The core owns the contract and the generation.
 
-- `deploy/secrets.toml` lists every Secret and key with a fixed name, and gives each secret a kind, as #69 proposes.
+- `deploy/secrets.toml` lists every Secret and key with a fixed name, and gives each secret a kind.
 - The core generates the internal secrets once, such as the role passwords, the cookie secret and the Zitadel master key. It never overwrites an existing secret.
 - A deploy stops with an error that names a missing secret.
-- Every credential reaches its service as a file, as #165 proposes.
+- Every credential reaches its service as a file.
 - No secret lives in `srdp.toml`, in the chart values or in a release artifact.
 
 A deployment owns the secret manager.
@@ -116,4 +116,4 @@ The core only reads Secrets with the fixed names, so it works with every secret 
 
 ## Related
 
-#69 (generate the platform secrets), #86 (plugin structure for deployment providers), #165 (credentials as files), [ADR-0001](./0001-platform-architecture-and-distribution.md) (platform architecture and distribution), [ADR-0015](./0015-operator-access.md) (CI of the core), [ADR-0017](./0017-core-platform-and-reference-deployments.md) (core and reference deployments), [ADR-0019](./0019-scaleway-reference-deployment.md) (Scaleway reference deployment).
+[ADR-0001](./0001-platform-architecture-and-distribution.md) (platform architecture and distribution), [ADR-0015](./0015-operator-access.md) (CI of the core), [ADR-0017](./0017-core-platform-and-reference-deployments.md) (core and reference deployments), [ADR-0019](./0019-scaleway-reference-deployment.md) (Scaleway reference deployment).

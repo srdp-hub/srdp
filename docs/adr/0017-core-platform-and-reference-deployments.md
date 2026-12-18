@@ -12,8 +12,7 @@ SRDP runs on two targets, Docker Compose and Kubernetes, and one command deploys
 Every real deployment also makes choices that SRDP does not make for it.
 Examples are the cloud, the network, the load balancers, the way operators get in and the way a new version reaches an environment.
 
-The first versions of ADR-0013 to ADR-0016 described these choices for Scaleway.
-The review of PR #150 showed that some of them also changed the core, so every deployment would get them.
+Early drafts of ADR-0013 to ADR-0016 described these choices for Scaleway, and review showed that some of them also changed the core so every deployment would get them.
 The examples were a second Traefik inside the chart, new `srdp-setup` behaviour for the admin role, and a promotion flow that used the tags of the SRDP repository.
 No ADR states where the core ends, so each of these points turned into a discussion about the boundary itself.
 [ADR-0001](./0001-platform-architecture-and-distribution.md) calls OpenTofu provisioning tooling and leaves it out of scope.
@@ -26,10 +25,7 @@ An example is the `kubeconfig` path at the top of the `Justfile`, which points i
 Other operators then inherit choices that were made for one cloud.
 A team that deploys SRDP for the first time still needs a working example of how the parts fit together.
 
-PR #194 proposed the same boundary with the reference deployments in this repository.
-It also wrote down what SRDP expects from the operator.
-This ADR combines PR #150 and PR #194.
-It draws the boundary, states the duties of the operator and decides where the reference deployments live.
+This ADR draws the boundary, states the duties of the operator and decides where the reference deployments live.
 [ADR-0013](./0013-platform-state-and-network-needs.md) to [ADR-0016](./0016-releases-and-delivery.md) now record the core side of those topics.
 [ADR-0018](./0018-deployment-target-support.md) decides how the core supports Compose and Kubernetes.
 [ADR-0019](./0019-scaleway-reference-deployment.md) holds every decision of the Scaleway reference deployment.
@@ -83,7 +79,7 @@ A reference deployment depends only on what an SRDP release publishes.
 - The platform images on ghcr.io.
 - The chart values.
 - The Secrets with fixed names from `deploy/secrets.toml`.
-- The IngressClass `srdp-traefik` and the Service names `srdp-<component>`.
+- The IngressClass `srdp-traefik` and the chart's fixed Service names (subchart services such as `srdp-dagster-webserver`, and unprefixed template services such as `api`, `marimo`, `streamlit`, `hub`, `duckdb-ui`, `marquez-web`).
 
 Today a release publishes the Python package and the images, while publishing the chart is a core issue that ADR-0016 decides.
 Until then a reference deployment reads the chart from this repository at a release tag.
@@ -149,12 +145,12 @@ An operator can also install the chart directly and create the Secrets by hand, 
 | Ingress | One Traefik with the IngressClass `srdp-traefik` for the routes behind the login | Optional extra entries, such as a private Traefik for operator tools |
 | Read-write Dagster | No route, so operators use `kubectl port-forward` or the Dagster CLI | A browser route for operators, if the deployment wants one |
 | NetworkPolicy | Policies that allow only the connections between SRDP workloads, on by default (ADR-0013) | Policies for its own components and for the traffic to external services |
-| Internal secrets | Generated once by SRDP (#69) and delivered as files (#165) | A backup in the secret manager of the deployment |
+| Internal secrets | Generated once by SRDP and delivered as files | A backup in the secret manager of the deployment |
 | External secrets | The fixed names in `deploy/secrets.toml` | The values, for example from OpenTofu through External Secrets |
 | Secret manager | The core reads only Secrets with fixed names, so every secret manager works. | The deployment chooses the secret manager and syncs it into the cluster. |
 | Login fallback | Operator access does not depend on Zitadel, and two admins use MFA (ADR-0014). | The deployment adds a fallback and a runbook for each kind of login failure. |
-| Login | One redirect URI on `auth.<domain>` and the admin role (#60, #69) | The domain and the hostnames |
-| Postgres | In the cluster by default (#123), or an external Postgres | The choice of a managed database |
+| Login | One redirect URI on `auth.<domain>` and the admin role | The domain and the hostnames |
+| Postgres | In the cluster by default, or an external Postgres | The choice of a managed database |
 | GitOps | None, because the chart installs with `helm` or any GitOps tool | Flux, External Secrets and the cluster leaves |
 | Versions | Releases with a version number | The exact version that each environment pins |
 | Infrastructure | None | Infrastructure provisioning, the network, the egress IP, operator access and infrastructure automation |
@@ -162,14 +158,14 @@ An operator can also install the chart directly and create the Secrets by hand, 
 ### A second Traefik next to the core
 
 A reference deployment that adds a second Traefik must keep the two apart with chart values only.
-[ADR-0014](./0014-ingress-and-login.md) names the two values that it sets, because Traefik v3.6 has no class filter by default.
-Both are values, so they follow the rule.
+[ADR-0014](./0014-ingress-and-login.md) names the three values that it sets, because Traefik v3.6 has no class filter by default.
+All three are values, so they follow the rule.
 
 ### Where the reference deployments live
 
 - The reference deployments live under `reference-deployments/<provider>/` in this repository, such as `reference-deployments/scaleway/`.
 - Each folder holds the code, the documentation (including its ADRs, deployment guide and architecture views), the tests and the GitOps leaves of one reference deployment, outside the core chart, its defaults and the core documentation.
-- The shared GitOps base and its root documentation live in `reference-deployments/`, so the shared layer that #38 proposed lives in one place.
+- The shared GitOps base and its root documentation live in `reference-deployments/`, so the shared deployment layer lives in one place.
 - The folders also hold the SRDP demo environments. Environment values, such as tfvars, Project IDs and IP allowlists, stay out of Git, and secrets stay in the secret store of the cloud.
 - `CODEOWNERS` routes the review of each reference folder to its owners, and the core maintainers review every core path.
 
@@ -227,7 +223,7 @@ The move happens in this order.
 - Bad, because a change to a core contract reaches a reference deployment only through a second pull request that changes its pin after the release.
 - Bad, because a reference deployment cannot use the tags of this repository, so it promotes an environment with a pull request per leaf.
 - Bad, because until the chart is published, a reference deployment reads it from a release tag of this repository and depends on its layout.
-- Bad, because a deployment with a second Traefik must set two core values, and a missing value exposes its routes. The CI for the reference folder has to check both values.
+- Bad, because a deployment with a second Traefik must set three core values, and a missing value exposes its routes. The CI for the reference folder has to check all three values.
 
 ## Pros and Cons of the Options
 
@@ -245,7 +241,7 @@ The move happens in this order.
 
 - Good, because it needs no extra ADR.
 - Good, because it keeps flexibility while the requirements emerge.
-- Bad, because every cloud ADR repeats the discussion of PR #150.
+- Bad, because every cloud ADR repeats the same discussion about where the core ends.
 
 ### Supported cloud providers inside the core
 
@@ -261,8 +257,8 @@ The move happens in this order.
 - Whether Flux builds the chart from a `GitRepository` at a release tag. This repository does not commit the subcharts, so Flux must fetch them from their five Helm repositories.
 - The edge contracts describe the intended state.
 - ADR-0003 sets the signals and their owners, and the list of metrics that the core exposes is not specified yet.
-- The TLS trust for an external Postgres waits for #123.
+- The TLS trust for an external Postgres is not implemented in the chart yet.
 
 ## Related
 
-#38 (shared deployment layer), #60 (OIDC bootstrap), #69 (generate the platform secrets), #86 (plugin structure for deployment providers), #123 (Postgres in the cluster), #150 and #194 (the two proposals that this ADR combines), #165 (credentials as files), [ADR-0001](./0001-platform-architecture-and-distribution.md) (platform architecture), [ADR-0003](./0003-data-catalog-lineage-and-observability.md) (observability), [ADR-0005](./0005-authorization-and-data-access.md) (read-only Dagster), [ADR-0006](./0006-deployment-and-project-isolation-model.md) (deployment as the isolation unit), [ADR-0013](./0013-platform-state-and-network-needs.md) (platform state and network needs), [ADR-0014](./0014-ingress-and-login.md) (ingress and login), [ADR-0015](./0015-operator-access.md) (operator access), [ADR-0016](./0016-releases-and-delivery.md) (releases and delivery), [ADR-0018](./0018-deployment-target-support.md) (support for Compose and Kubernetes), [ADR-0019](./0019-scaleway-reference-deployment.md) (Scaleway reference deployment).
+[ADR-0001](./0001-platform-architecture-and-distribution.md) (platform architecture), [ADR-0003](./0003-data-catalog-lineage-and-observability.md) (observability), [ADR-0005](./0005-authorization-and-data-access.md) (read-only Dagster), [ADR-0006](./0006-deployment-and-project-isolation-model.md) (deployment as the isolation unit), [ADR-0013](./0013-platform-state-and-network-needs.md) (platform state and network needs), [ADR-0014](./0014-ingress-and-login.md) (ingress and login), [ADR-0015](./0015-operator-access.md) (operator access), [ADR-0016](./0016-releases-and-delivery.md) (releases and delivery), [ADR-0018](./0018-deployment-target-support.md) (support for Compose and Kubernetes), [ADR-0019](./0019-scaleway-reference-deployment.md) (Scaleway reference deployment).

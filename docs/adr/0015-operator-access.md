@@ -77,4 +77,4 @@ Chosen option: "Operator access through the Kubernetes API or the host, without 
 
 ## Related
 
-#40 (access model), [ADR-0002](./0002-api-and-access-strategy.md) (zero trust), [ADR-0014](./0014-ingress-and-login.md) (ingress and login), [ADR-0016](./0016-releases-and-delivery.md) (releases and delivery), [ADR-0017](./0017-core-platform-and-reference-deployments.md) (core and reference deployments), [ADR-0019](./0019-scaleway-reference-deployment.md) (Scaleway reference deployment).
+[ADR-0002](./0002-api-and-access-strategy.md) (zero trust), [ADR-0014](./0014-ingress-and-login.md) (ingress and login), [ADR-0016](./0016-releases-and-delivery.md) (releases and delivery), [ADR-0017](./0017-core-platform-and-reference-deployments.md) (core and reference deployments), [ADR-0019](./0019-scaleway-reference-deployment.md) (Scaleway reference deployment).

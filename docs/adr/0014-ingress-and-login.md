@@ -13,7 +13,7 @@ decision-makers: Thomas Start
 The read-write Dagster webserver can start runs and wipe assets.
 It is an operator tool, and the core must not expose it.
 
-Issue #37 demos the read-only Dagster and the DuckDB UI to people outside the team, so these two stay reachable behind the login.
+The demo environment exposes the read-only Dagster and the DuckDB UI to people outside the team, so these two stay reachable behind the login.
 Every browser path goes through Zitadel, so a login loop or a broken Zitadel locks everybody out, the operators included.
 
 [ADR-0017](./0017-core-platform-and-reference-deployments.md) lets a reference deployment add its own entries next to the chart, such as a private Traefik for operators.
@@ -52,7 +52,7 @@ Chosen option: "One Traefik and no route to the read-write Dagster", because eve
 The DuckDB UI is a SQL console behind the login.
 It connects to the DuckLake catalog as `ducklake_reader` (`READ_ONLY`) and reads lakehouse files with the S3 reader key, so it cannot mutate the catalog or data files.
 That credential is still deployment-wide across every table in the catalog.
-It stays reachable for the #37 demo on sample data only.
+It stays reachable for demos on sample data only.
 Before any customer data arrives, it gets scoped credentials as [ADR-0009](./0009-data-plane-credential-materialization.md) requires.
 A reference deployment with a private entry can also move it there.
 
@@ -63,18 +63,19 @@ Without `providers.kubernetesIngress.ingressClass`, it serves every Ingress whos
 The chart sets no class filter today, and it makes `srdp-traefik` the default IngressClass of the cluster.
 A second Traefik in the same cluster would therefore leak its routes to the chart's Traefik.
 
-A reference deployment with a second Traefik sets two values of the chart.
+A reference deployment with a second Traefik sets three values of the chart.
 
-- `traefik.providers.kubernetesIngress.ingressClass: srdp-traefik`, so the chart's Traefik serves only its own class.
+- `traefik.providers.kubernetesIngress.ingressClass: srdp-traefik`, so the chart's Traefik serves only its own Ingress class.
+- `traefik.providers.kubernetesCRD.ingressClass: srdp-traefik`, so the chart's Traefik also filters `IngressRoute` CRDs strictly instead of matching every unannotated CRD in the cluster.
 - `traefik.ingressClass.isDefaultClass: false`, so the deployment can make its own class the default.
 
-The Zitadel `IngressRoute` of the chart has no class, so a second Traefik that filters on its own class ignores it.
-A core issue can make the class filter the default of the chart, because every route of the chart already names its class.
+The chart's Zitadel `IngressRoute` (`zitadel-ingressroute.yaml`) must carry the `kubernetes.io/ingress.class: srdp-traefik` annotation so the public Traefik serves it while a second Traefik ignores it.
+A core change can make both class filters the default of the chart, because every route of the chart names its class.
 
 ### Domain and certificates
 
 Each deployment sets its own domain in `global.domain`.
-SRDP's own dev and demo environments use subdomains of `srdp.dev`, such as `dev.srdp.dev`, which #37 proposes.
+SRDP's own dev and demo environments use subdomains of `srdp.dev`, such as `dev.srdp.dev`.
 A customer deployment uses a subdomain of the customer's own domain, such as `data.customer.example`.
 The chart gets its certificates through the ACME resolver in `traefik.certResolver`, or it uses a certificate that the deployment provides.
 How a deployment proves that it owns the domain is a choice of the deployment.
@@ -93,7 +94,7 @@ Three more rules prevent login failures.
 
 - The `oauth-errors` middleware must only catch 401 so a signed-in user without the role gets a 403 page instead of looping back to sign-in.
   Today both Compose (`config/traefik/dynamic/srdp.yml`) and the chart (`templates/ingress-auth.yaml`) still catch 403 and need a core fix.
-- The login uses one redirect URI on `auth.<domain>`, as #60 proposes. The cookie domain `.<domain>` makes one login valid on every hostname under the domain.
+- The login uses one redirect URI on `auth.<domain>`. The cookie domain `.<domain>` makes one login valid on every hostname under the domain.
 - On local kind clusters, oauth2-proxy resolves `auth.<domain>` to the ClusterIP of the chart's Traefik with `hostAliases` so the issuer check stays inside the cluster with TLS and issuer verification on.
   Cloud and GitOps deployments clear `hostAliases` (`[]`) and resolve `auth.<domain>` through DNS instead, because ClusterIPs are dynamic.
 
@@ -111,8 +112,8 @@ Two rules keep Zitadel itself recoverable.
 - The password lockout stays off, because the login page is reachable for everyone and anyone could lock an admin account.
   MFA and a planned rate-limit middleware on the login paths in Traefik protect against password guessing.
 
-#60 and #69 decide how SRDP creates and restores the admin role.
-A separate issue covers the recovery of Zitadel itself, such as a changed master key or a restore from backup.
+OIDC bootstrap and platform secret generation decide how SRDP creates and restores the admin role.
+Recovery of Zitadel itself, such as a changed master key or a restore from backup, is covered separately.
 A reference deployment adds its own fallback for each kind of login failure, as ADR-0019 shows for Scaleway.
 
 ### Tests
@@ -154,4 +155,4 @@ The same test fails when a route points at the read-write Dagster webserver.
 
 ## Related
 
-#37 (demo), #60 (OIDC bootstrap), #69 (generate the platform secrets), #132 (catalog roles instead of the superuser), [ADR-0002](./0002-api-and-access-strategy.md) (Traefik and Zitadel at the edge), [ADR-0005](./0005-authorization-and-data-access.md) (role per route, read-only Dagster), [ADR-0008](./0008-identity-propagation-and-data-contracts.md) (the identity headers are hints), [ADR-0009](./0009-data-plane-credential-materialization.md) (scoped credentials), [ADR-0017](./0017-core-platform-and-reference-deployments.md) (core and reference deployments), [ADR-0019](./0019-scaleway-reference-deployment.md) (Scaleway reference deployment).
+[ADR-0002](./0002-api-and-access-strategy.md) (Traefik and Zitadel at the edge), [ADR-0005](./0005-authorization-and-data-access.md) (role per route, read-only Dagster), [ADR-0008](./0008-identity-propagation-and-data-contracts.md) (the identity headers are hints), [ADR-0009](./0009-data-plane-credential-materialization.md) (scoped credentials), [ADR-0017](./0017-core-platform-and-reference-deployments.md) (core and reference deployments), [ADR-0019](./0019-scaleway-reference-deployment.md) (Scaleway reference deployment).

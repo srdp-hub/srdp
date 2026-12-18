@@ -12,9 +12,8 @@ Zitadel, Dagster, Marquez and the DuckLake catalog keep their state in Postgres.
 That state includes the users, the run history and the table metadata, and the platform cannot rebuild it from Git.
 The core must deploy with one command on Compose and on Kubernetes, also where no managed database exists.
 
-Issue #65 showed the risk of an in-cluster Postgres.
-On a fresh install the subchart's default memory limit of 192 MiB stopped Postgres during startup, and Zitadel and both Dagster webservers failed with it.
-#65 proposed to move Postgres out of the cluster, and #123 replaced that proposal.
+On a fresh install, the Bitnami Postgres subchart's default memory limit of 192 MiB stopped Postgres during startup, and Zitadel and both Dagster webservers failed with it.
+An earlier proposal moved Postgres out of the cluster everywhere, while replacing the Bitnami subchart with an SRDP template keeps Postgres in the cluster by default with an external Postgres option.
 
 [ADR-0006](./0006-deployment-and-project-isolation-model.md) makes the deployment the isolation unit.
 The core runs inside one unit, which is the Compose host or the SRDP namespace.
@@ -34,7 +33,7 @@ Chosen option: "Postgres in the cluster by default, with an external Postgres as
 ### Postgres
 
 - Compose runs Postgres as a container, and the chart runs it in the cluster by default.
-- #123 replaces the Bitnami subchart with an SRDP template that runs the same Postgres image as Compose.
+- An SRDP template replaces the Bitnami subchart and runs the same hardened Postgres image as Compose.
 - The chart also accepts an external Postgres.
   Today `db-postgresql` is still hardcoded in six subchart entries in `values.yaml`, so switching through `global.postgresqlHost` alone requires wiring those subchart hosts to it.
 - The setup service creates one role per app, so no workload gets the admin credentials.
@@ -56,14 +55,14 @@ The core needs these ways out.
 - The S3 endpoint, when DuckLake stores its data on S3.
 - The source systems that the pipelines of a project read.
 
-A reference deployment can build an egress allowlist from this list, as #180 proposes.
+A reference deployment can build an egress allowlist from this list.
 SRDP extends its existing mirror workflow (`.github/workflows/mirror.yml` and `deploy/mirror.yaml`) to mirror the remaining third-party images to ghcr.io.
 A deployment then pulls every image of the core from one registry, and the anonymous rate limit of Docker Hub no longer applies.
 
 ### Network policies between SRDP workloads
 
 Today the chart has no NetworkPolicies of its own.
-The policy of the Postgres subchart accepts port 5432 from any pod, as PR #194 showed.
+The policy of the Bitnami Postgres subchart accepts port 5432 from any pod.
 
 On Kubernetes, the chart ships NetworkPolicies that allow only the connections between SRDP workloads that the platform needs.
 They are on by default, because least privilege between the services protects every installation, as [ADR-0017](./0017-core-platform-and-reference-deployments.md) requires.
@@ -71,7 +70,7 @@ They are on by default, because least privilege between the services protects ev
 - Each workload accepts incoming traffic only from the workloads that call it.
 - The read-write Dagster accepts no traffic from the chart's Traefik, because the core gives it no route.
 - Postgres accepts connections only from the workloads that have a role on it.
-- The chart closes the open policy of the Postgres subchart. When #123 moves Postgres into an SRDP template, the policy moves with it.
+- The chart closes the open policy of the Postgres subchart, and the policy moves with Postgres when an SRDP template replaces the subchart.
 
 The core policies cover incoming traffic only.
 The outgoing traffic to external services differs per deployment, so the deployment adds those policies from the list above.
@@ -114,4 +113,4 @@ On Compose, the Compose networks separate the services, as [ADR-0018](./0018-dep
 
 ## Related
 
-#65 and #123 (where Postgres runs), #132 (a role per app), #180 (egress filtering), #194 (the open policy of the Postgres subchart), [ADR-0006](./0006-deployment-and-project-isolation-model.md) (deployment as the isolation unit), [ADR-0014](./0014-ingress-and-login.md) (ingress and login), [ADR-0017](./0017-core-platform-and-reference-deployments.md) (core and reference deployments), [ADR-0018](./0018-deployment-target-support.md) (support for Compose and Kubernetes), [ADR-0019](./0019-scaleway-reference-deployment.md) (Scaleway reference deployment).
+[ADR-0006](./0006-deployment-and-project-isolation-model.md) (deployment as the isolation unit), [ADR-0014](./0014-ingress-and-login.md) (ingress and login), [ADR-0017](./0017-core-platform-and-reference-deployments.md) (core and reference deployments), [ADR-0018](./0018-deployment-target-support.md) (support for Compose and Kubernetes), [ADR-0019](./0019-scaleway-reference-deployment.md) (Scaleway reference deployment).

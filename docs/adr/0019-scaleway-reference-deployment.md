@@ -11,7 +11,7 @@ decision-makers: Thomas Start
 SRDP had two Scaleway setups.
 The old single-file OpenTofu stack in `deploy/opentofu/scaleway` put every environment in one Scaleway Project and gave the nodes public IPs.
 The hub-and-spoke blueprint in `deploy/scaleway` separates shared parts from environments and keeps the nodes private.
-Issue #44 asks which setup stays and what to keep from the other one.
+This ADR decides which setup stays and what to keep from the other one.
 
 [ADR-0017](./0017-core-platform-and-reference-deployments.md) puts every choice that names a cloud in a reference deployment.
 This ADR holds all choices of the Scaleway reference deployment, in four parts.
@@ -53,7 +53,7 @@ Dev is identical to the stage design, so one environment proves every concept be
 2. An API ACL with the operators' own IPs, and no mesh.
 3. The SSH bastion on the Public Gateway.
 4. Scaleway Site-to-Site VPN.
-5. Pangolin, as proposed in #40.
+5. Pangolin.
 6. The Headscale mesh with login through Zitadel.
 
 ### Delivery of the chart
@@ -98,7 +98,7 @@ Each environment is one Scaleway Project with its own OpenTofu state bucket and 
 All outbound traffic leaves through the Public Gateway.
 That covers the outbound needs of the core from ADR-0013, the hub registry, Secret Manager and the Kapsule API.
 One fixed IP makes three other controls possible.
-The Kapsule API ACL allows that IP instead of every node, and an egress allowlist (#180) can later restrict where the traffic goes.
+The Kapsule API ACL allows that IP instead of every node, and an egress allowlist can later restrict where the traffic goes.
 A customer can also allow that one IP in its own firewall, so that Dagster can read from a source system behind that firewall.
 
 The fixed IP has one cost.
@@ -119,8 +119,7 @@ The core runs Postgres in the cluster by default and accepts an external Postgre
 Each spoke uses the external option with Scaleway's managed database on the spoke's private network.
 The platform state then does not depend on the cluster.
 
-Issue #65 showed the risk of the in-cluster option.
-On a fresh install the subchart's default memory limit of 192 MiB stopped Postgres during startup, and Zitadel and both Dagster webservers failed with it.
+On a fresh install the Bitnami Postgres subchart's default memory limit of 192 MiB stopped Postgres during startup, and Zitadel and both Dagster webservers failed with it.
 A larger limit fixes that one failure, but the database still shares nodes, memory and node pool changes with the apps that it serves.
 The managed database also takes backups, restores and storage off the operators.
 
@@ -174,7 +173,7 @@ It pins the same chart version and image digest as the SRDP chart.
 
 - The private Traefik gets the name `srdp-traefik-private` and the IngressClass `srdp-traefik-private`. This IngressClass is the default of the cluster.
 - The private Traefik sets `providers.kubernetesIngress.ingressClass` and `providers.kubernetesCRD.ingressClass` to `srdp-traefik-private`, so it ignores the routes of the chart.
-- The deployment sets the two values of the SRDP chart that ADR-0014 names for a second Traefik. The chart's Traefik then serves only `srdp-traefik`, and it is no longer the default class.
+- The deployment sets the three values of the SRDP chart that ADR-0014 names for a second Traefik (`providers.kubernetesIngress.ingressClass`, `providers.kubernetesCRD.ingressClass`, and `ingressClass.isDefaultClass: false`). The chart's Traefik then serves only `srdp-traefik` for both `Ingress` and `IngressRoute` objects, and it is no longer the default class.
 - The deployment adds the Ingress for `dagster.ops.<domain>`, which points at the Service `srdp-dagster-webserver` of the chart.
 
 Each release has one Kubernetes Service.
@@ -187,7 +186,7 @@ It exposes only `websecure`.
 
 - A route without an IngressClass gets the private class, so a forgotten setting hides a route instead of exposing it.
 - Every route of the chart already sets `ingressClassName: srdp-traefik`.
-- Each Traefik reads only the routes of its own class. This applies to Ingress objects and to Traefik's `IngressRoute` objects. The Zitadel route of the chart has no class, so only the public Traefik reads it.
+- Each Traefik reads only the routes of its own class for both `Ingress` objects and Traefik's `IngressRoute` CRDs. The Zitadel `IngressRoute` of the chart must carry the `kubernetes.io/ingress.class: srdp-traefik` annotation so only the public Traefik reads it and no unannotated `IngressRoute` can leak to the public Traefik.
 - Zitadel and the `/oauth2` routes of the public hostnames sit on the public Traefik, because the login must work from the internet.
 - The `/oauth2` routes of the operator hostnames sit on the private Traefik, because those hostnames resolve only on the mesh.
 - The NetworkPolicies of the core allow only the connections between SRDP workloads, as ADR-0013 decides. The public Traefik therefore reaches only the backends that the chart routes to.
@@ -214,7 +213,7 @@ The second test runs against a deployed environment and shows that the public Tr
 | Public | The routes of ADR-0014 | `user` and `demo` |
 | Private | Read-write Dagster at `dagster.ops.<domain>`, and later operator tools | `admin` |
 
-The DuckDB UI stays on the public side for the #37 demo on sample data.
+The DuckDB UI stays on the public side for demos on sample data.
 Before any customer data arrives, it gets scoped credentials as ADR-0014 describes, or it moves to the private Traefik.
 
 #### Certificates
@@ -268,7 +267,6 @@ Kapsule has no private API endpoint.
 The API always has a public address, and Scaleway's default ACL allows `0.0.0.0/0`.
 So the network controls for the API are an ACL and a controlled source IP.
 ADR-0015 requires that operator access does not depend on Zitadel, because Zitadel runs inside the cluster.
-Issue #40 discusses the access model and is where the team decides.
 
 #### Headscale in the hub
 
@@ -341,9 +339,9 @@ These rules keep the cloud keys away from GitHub and from code that nobody has r
 - The Atlantis VM has its own public IP, because GitHub must reach the webhook and the hub has no Public Gateway.
 - A security group on that IP allows incoming traffic only on port 443, and only from the webhook address ranges that GitHub publishes.
 - A reverse proxy on the VM passes only the webhook path from the public IP. The Atlantis UI shows the locks and the logs of every job, so operators reach it only over the mesh.
-- Atlantis posts each plan as a comment on the pull request. This repository is public, so the plan output is public too. OpenTofu masks sensitive values, and the resource names, the IP addresses and the layout of the environment stay visible.
+- Atlantis avoids posting full `tofu plan` output to public pull request comments (operators inspect detailed plans in the mesh-only Atlantis UI, or comments are minimized) so IP addresses, project IDs and internal topology are not exposed publicly.
 - Atlantis ignores pull requests from forks, and only the members of one GitHub team can run Atlantis commands.
-- Atlantis plans only approved pull requests, so no code runs with a cloud key before a reviewer has read it.
+- Atlantis requires both `approved` and `mergeable` in `plan_requirements`, paired with GitHub branch protection requiring `CODEOWNERS` review, because `approved` alone accepts any review and does not enforce `CODEOWNERS`.
 - Atlantis applies only pull requests that are approved, mergeable and undiverged. Undiverged means that `main` has not changed since the plan.
 - The server config does not let a pull request change the workflow or these requirements.
 - Each environment has a plan key and an apply key, and both keys only reach the Project of that environment.
@@ -374,7 +372,7 @@ Later, stage and prod must run a chart version that dev has already proven.
 The old Scaleway stack ran `helm upgrade` from an operator's machine through the `prod-*` recipes.
 With that approach, Git does not show which chart version and which values run in an environment.
 ADR-0016 publishes the chart and leaves the delivery tool to the deployment.
-Andrea's blueprint already installs Flux from OpenTofu, and #38 agreed on the `deploy/gitops/` layout.
+Andrea's blueprint already installs Flux from OpenTofu, using the `deploy/gitops/` layout.
 
 #### Flux comes with the cluster
 
@@ -385,7 +383,7 @@ The `spoke` module creates the cluster and `spoke_k8s` installs Flux, so the Kub
 
 #### The GitOps tree
 
-The tree follows the layout that #38 agreed on.
+The tree uses three layers.
 
 - `platform/base` holds the cloud-agnostic controllers, such as External Secrets.
 - `srdp/base` holds the HelmRelease for the SRDP chart and the values that all environments share.
@@ -414,7 +412,7 @@ It creates the Secrets with the fixed names that the chart reads.
 
 - OpenTofu writes the external secrets into Secret Manager, such as the admin of the managed database, the S3 keys, the DNS keys and the registry key.
 - The core generates its internal secrets in the cluster, as ADR-0016 describes.
-- A `PushSecret` of External Secrets copies those internal secrets into Secret Manager as a backup. A rebuilt cluster gets them back from there, so the Zitadel master key survives a rebuild.
+- A `PushSecret` of External Secrets with `updatePolicy: IfNotExists` copies those internal secrets into Secret Manager as a backup. On a cluster rebuild, existing internal secrets are restored from Secret Manager before bootstrap runs, so a newly generated Zitadel master key can never overwrite the backup.
 - The key of the break-glass machine user from part 2 lives in Secret Manager, outside the cluster.
 
 #### OpenTofu outputs
@@ -425,7 +423,7 @@ An ExternalSecret in the leaf turns them into one Secret, and the HelmRelease re
 Each key maps to one chart value through `targetPath`.
 So the outputs reach the chart on the same path as the external secrets, and nobody copies them by hand.
 
-#38 proposed a ConfigMap that OpenTofu writes into the cluster.
+An earlier alternative used a ConfigMap that OpenTofu writes into the cluster.
 That needs the Kubernetes provider to write into the cluster on every apply, and it adds a second path next to External Secrets.
 Some outputs are not secret, such as the bucket names.
 They go to Secret Manager anyway, because one path for all values is simpler than two.
@@ -479,11 +477,11 @@ The `flux` module already sets `ref.branch`, so every environment uses it with `
 - Good, because the NetworkPolicies of the core block the public Traefik from the operator backends, even if a route is misconfigured or the public Traefik is compromised.
 - Good, because the public certificate does not cover the operator hostnames.
 - Good, because the CI test catches an exposed route before it is deployed.
-- Good, because end users need no mesh client, and the demo of #37 works from any browser.
+- Good, because end users need no mesh client, and the demo works from any browser.
 - Good, because the operator tools work in the browser with the same login as the apps.
 - Good, because the SRDP chart, Compose and kind do not change, so the two targets of the core stay the same.
 - Bad, because the deployment must pin, configure and upgrade a second Traefik release with its own IngressClass and ACME resolver.
-- Bad, because the deployment must set two values of the SRDP chart, and without them the public Traefik also serves the operator routes.
+- Bad, because the deployment must set three values of the SRDP chart, and without them the public Traefik also serves the operator routes.
 - Bad, because the private load balancer costs about €17 per month.
 - Bad, because each DNS key can get certificates for every name in the zone, so the keys must stay scoped to that zone and live only in Secret Manager.
 - Good, because every kind of login failure has a fallback, and dev tests each fallback before stage and prod exist.
@@ -535,7 +533,7 @@ Production adds these items on top of the dev design.
 - The managed database in high-availability mode, with a tested restore.
 - At least two nodes in the system pool.
 - Monitoring and a recreate runbook for the Public Gateway that keeps its IP.
-- The egress allowlist from #180.
+- The egress allowlist for outbound traffic.
 - Object Storage private access once it is available in `nl-ams`.
 - VPC peering between the hub and each spoke, when the hub gets a private service that the spokes need. The trade-off is that the hub becomes a network path into every spoke, which weakens the ADR-0006 boundary.
 - Two mesh routers per spoke that advertise the same routes, if the Headscale version supports route failover.
@@ -556,7 +554,7 @@ Until then, dev and the demo run on CBS sample data only.
 4. The project-scoped RBAC from [ADR-0005](./0005-authorization-and-data-access.md) exists.
 5. No data-plane credential outlives a capability token, as [ADR-0009](./0009-data-plane-credential-materialization.md) requires. Today the static reader key in the DuckDB UI breaks this rule.
 6. The baseline audit passes.
-7. Egress filtering works (#180).
+7. Egress filtering works.
 
 ## Pros and Cons of the Options
 
@@ -616,7 +614,7 @@ Until then, dev and the demo run on CBS sample data only.
 
 ### Pangolin
 
-- Neutral, because #40 still discusses it. This ADR follows the outcome of #40.
+- Neutral, because the access model is still under discussion and this ADR follows that outcome.
 
 ### The Headscale mesh with login through Zitadel
 
@@ -682,8 +680,8 @@ Until then, dev and the demo run on CBS sample data only.
 - In which order Flux and External Secrets come up on a fresh cluster, and whether the HelmRelease waits for its Secrets, including the Secret with the OpenTofu outputs.
 - Whether the HelmRelease reconciles at once when the Secret with the OpenTofu outputs changes.
 - Whether Renovate can propose release candidates for the dev and stage leaves and only releases for the prod leaf.
-- Whether External Secrets restores the internal secrets on a rebuilt cluster before the init step of #69 runs, so that the init step finds them and generates no new ones.
+- Whether External Secrets restores the internal secrets on a rebuilt cluster before the core secret-generation init step runs, so that the init step finds them and generates no new ones.
 
 ## Related
 
-#37 (demo on Scaleway), #38 (shared deployment layer), #40 (access model), #43 (blueprint hardening, pre-auth keys in Secret Manager, split DNS), #44 (combine the two Scaleway setups), #65 and #123 (where Postgres runs), #86 (plugin structure for deployment providers), #132 (a role for DuckLake), #180 (egress filtering), [ADR-0002](./0002-api-and-access-strategy.md) (zero trust), [ADR-0006](./0006-deployment-and-project-isolation-model.md) (deployment as the isolation unit), [ADR-0013](./0013-platform-state-and-network-needs.md) (platform state and network needs), [ADR-0014](./0014-ingress-and-login.md) (ingress and login), [ADR-0015](./0015-operator-access.md) (operator access), [ADR-0016](./0016-releases-and-delivery.md) (releases and delivery), [ADR-0017](./0017-core-platform-and-reference-deployments.md) (core and reference deployments), [Kubernetes primer](../10-kubernetes-primer.md).
+[ADR-0002](./0002-api-and-access-strategy.md) (zero trust), [ADR-0006](./0006-deployment-and-project-isolation-model.md) (deployment as the isolation unit), [ADR-0013](./0013-platform-state-and-network-needs.md) (platform state and network needs), [ADR-0014](./0014-ingress-and-login.md) (ingress and login), [ADR-0015](./0015-operator-access.md) (operator access), [ADR-0016](./0016-releases-and-delivery.md) (releases and delivery), [ADR-0017](./0017-core-platform-and-reference-deployments.md) (core and reference deployments), [Kubernetes primer](../10-kubernetes-primer.md).

@@ -1,4 +1,4 @@
-// Draft. The networking plan for SRDP on Scaleway, from .agents/plan/issue-44/issues/networking.md.
+// Draft. The networking plan for SRDP on Scaleway (moves under reference-deployments/scaleway/docs/ with ADR-0019).
 // Dev after all build steps. Nothing here is built yet.
 deployment {
 
