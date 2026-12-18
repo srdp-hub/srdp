@@ -37,7 +37,7 @@ PostgreSQL runs **in-cluster** via the Bitnami Helm chart (not as a Scaleway man
 
 Every release publishes the platform images and the example project images to `ghcr.io/srdp-hub`, the default registry, so you build and push nothing.
 For your own project or your own changes, build the images in your own CI and push them to your registry.
-Use the Dockerfiles in the `kind-load-images` recipe of the `Justfile`, and set `[deploy] registry` in `srdp.toml` to your registry.
+Use the build contexts and Dockerfiles in `deploy/images.toml`, and set `[deploy] registry` in `srdp.toml` to your registry.
 Quarto is disabled by default (`quarto.enabled: false`) and has no published image.
 `docs/03-configuration.md` explains why.
 

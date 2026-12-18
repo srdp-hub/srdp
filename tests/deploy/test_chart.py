@@ -355,8 +355,8 @@ def test_chart_registry_defaults_match_srdp_toml(values_file: str) -> None:
 
 def test_default_registry_images_are_published() -> None:
     """With the default registry, a release publishes every image the chart pulls from it."""
-    jobs = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "images.yml").read_text())["jobs"]
-    published = {entry["name"] for entry in jobs["build"]["strategy"]["matrix"]["include"]}
+    images_toml = tomllib.loads((REPO_ROOT / "deploy" / "images.toml").read_text())
+    published = {image["name"] for image in images_toml["image"] if image["publish"]}
     images = manifest_images(render("values.yaml", "values-prod.example.yaml"))
     pulled = {image_name(i) for i in images if i.startswith((f"{DEFAULT_REGISTRY}/", f"{PLATFORM_REGISTRY}/"))}
     assert pulled
