@@ -169,8 +169,8 @@ Both are values, so they follow the rule.
 ### Where the reference deployments live
 
 - The reference deployments live under `reference-deployments/<provider>/` in this repository, such as `reference-deployments/scaleway/`.
-- Each folder holds the code, the documentation, the tests and the GitOps leaves of one reference deployment, outside the core chart, its defaults and the core documentation.
-- The shared GitOps base lives in `reference-deployments/`, so the shared layer that #38 proposed lives in one place.
+- Each folder holds the code, the documentation (including its ADRs, deployment guide and architecture views), the tests and the GitOps leaves of one reference deployment, outside the core chart, its defaults and the core documentation.
+- The shared GitOps base and its root documentation live in `reference-deployments/`, so the shared layer that #38 proposed lives in one place.
 - The folders also hold the SRDP demo environments. Environment values, such as tfvars, Project IDs and IP allowlists, stay out of Git, and secrets stay in the secret store of the cloud.
 - `CODEOWNERS` routes the review of each reference folder to its owners, and the core maintainers review every core path.
 
@@ -187,26 +187,29 @@ Two rules keep deploys and cloud keys apart from the core.
 - No long-lived cloud credential lives in GitHub. A pipeline that can change the infrastructure of an operator acts only on the folder of its reference deployment, and it needs the approval of the owners of that folder, as ADR-0015 decides.
 - Such a pipeline keeps its keys on a machine of the reference deployment, as Atlantis does on Scaleway, or it gets a short-lived identity through OIDC federation. A GitHub workflow gets that identity only through a protected GitHub environment that the code owners of the folder approve.
 
-A separate repository can follow when a reference deployment gets its own maintainers or its own release cadence.
-The boundary and the release contract stay the same after such a move.
+The goal is to move the reference deployments into their own repository as soon as a deployment works strictly from published SRDP releases without cloning this repository.
+The boundary and the release contract stay the same after that split.
 
-Where the ADRs of a reference deployment live is still open for discussion.
-They can live in the folder of the reference deployment, or in the ADR list of the core.
-Until that is settled, the decisions of the Scaleway reference deployment stay in ADR-0019.
+Because each reference deployment is meant to split out, its own ADRs, deployment guide and architecture views belong inside `reference-deployments/<provider>/docs/` instead of core `docs/adr/` or `architecture/src/`.
+Core ADRs stay cloud-independent and never link outward to provider ADRs, while reference-deployment ADRs link inward to core ADRs.
+Whether the Scaleway ADR and networking views move in this pull request or in the follow-up move pull request is open for discussion.
 
 These parts move to `reference-deployments/`.
 
 - `deploy/scaleway/` and `deploy/opentofu/scaleway/` move to `reference-deployments/scaleway/`.
-- The Scaleway leaves of `deploy/gitops/` move to `reference-deployments/scaleway/`, and the shared GitOps base moves to `reference-deployments/`.
+- The Scaleway leaves of `deploy/gitops/` move to `reference-deployments/scaleway/`, and the shared GitOps base and `deploy/gitops/README.md` move to `reference-deployments/`.
 - `deploy/opentofu/gcp/` moves to `reference-deployments/gcp/`. It gets no reference status until it has an owner.
 - The `scaleway` and `prod-*` recipes in the `Justfile`, and the `kubeconfig` path that points into `deploy/opentofu/scaleway/`.
-- The Scaleway runbook in `docs/06-deployment.md`.
+- The Scaleway deployment guide in `docs/06-deployment.md`, the Scaleway ADR (currently `ADR-0019`) and the Scaleway networking views in `architecture/src/networking*.c4`.
 
 The move happens in this order.
 
 1. This ADR merges together with ADR-0013 to ADR-0016, ADR-0018 and ADR-0019, all with the status proposed.
-2. A follow-up pull request moves the folders, the recipes and the runbook to `reference-deployments/`, and adds `CODEOWNERS` for each folder. Flux reads the chart from this repository at a release tag.
-3. SRDP publishes the chart as OCI on ghcr.io with every release, as ADR-0016 decides. The reference deployments then switch to the published chart.
+2. A follow-up pull request moves the folders, recipes, deployment guide, provider ADRs and networking views to `reference-deployments/`, and adds `CODEOWNERS` for each folder.
+   Flux reads the chart from this repository at a release tag until the OCI chart is published.
+3. SRDP publishes the chart as OCI on ghcr.io and the remaining release artifacts with every release, as ADR-0016 decides.
+   The reference deployments then switch to the published releases.
+4. Once deploying from published SRDP releases works without cloning this repository, the reference deployments move into their own repository.
 
 ### Consequences
 
