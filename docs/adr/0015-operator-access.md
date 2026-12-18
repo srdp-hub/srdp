@@ -47,8 +47,9 @@ Chosen option: "Operator access through the Kubernetes API or the host, without 
 - No long-lived cloud credential lives in GitHub.
 - A pipeline that can change the infrastructure of an operator belongs to a reference deployment. It acts only on the folder of that reference deployment under `reference-deployments/`, as [ADR-0017](./0017-core-platform-and-reference-deployments.md) decides.
 - Such a pipeline needs the approval of the owners of that folder in `CODEOWNERS`. The approval of a core maintainer alone does not let it plan or apply.
-- The cloud decides where the pipeline runs. Scaleway IAM cannot trust the OIDC token that GitHub gives each job, so the Scaleway reference deployment keeps its keys on its own Atlantis VM.
-- On a cloud that trusts that token, such as Azure, a GitHub workflow can get a short-lived identity instead. It gets that identity only through a protected GitHub environment that the code owners of the folder approve.
+- The cloud determines where the pipeline runs.
+  When a cloud's IAM cannot trust GitHub's OIDC token, the reference deployment keeps its credentials on its own self-hosted runner inside the operator's infrastructure.
+- When a cloud trusts GitHub's OIDC token, a GitHub workflow gets a short-lived identity through a protected GitHub environment that the code owners of the folder approve.
 
 ### Consequences
 

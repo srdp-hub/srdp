@@ -35,8 +35,9 @@ Chosen option: "Postgres in the cluster by default, with an external Postgres as
 
 - Compose runs Postgres as a container, and the chart runs it in the cluster by default.
 - #123 replaces the Bitnami subchart with an SRDP template that runs the same Postgres image as Compose.
-- The chart also accepts an external Postgres. A deployment turns the in-cluster Postgres off and points `global.postgresqlHost` at its own server.
-- The setup service creates one role per app, so no workload gets the admin credentials (#132).
+- The chart also accepts an external Postgres.
+  Today `db-postgresql` is still hardcoded in six subchart entries in `values.yaml`, so switching through `global.postgresqlHost` alone requires wiring those subchart hosts to it.
+- The setup service creates one role per app, so no workload gets the admin credentials.
 - Each app connects with its own role. A connection to an external Postgres uses TLS.
 
 With the in-cluster Postgres, the operators of a deployment own the backups and restores of the platform state.
@@ -50,13 +51,13 @@ That is the chart's Traefik on Kubernetes, as [ADR-0014](./0014-ingress-and-logi
 The core needs these ways out.
 
 - The platform images and the project images from ghcr.io, or from the registry of the deployment.
-- A few third-party images from Docker Hub, such as `postgres` and `busybox`.
+- Third-party images from Docker Hub and Quay, such as `postgres`, `garage`, `marquez`, `traefik` and `oauth2-proxy`.
 - Let's Encrypt, when the deployment uses the ACME resolver.
 - The S3 endpoint, when DuckLake stores its data on S3.
 - The source systems that the pipelines of a project read.
 
 A reference deployment can build an egress allowlist from this list, as #180 proposes.
-SRDP mirrors the third-party images from Docker Hub to ghcr.io, as the review of PR #150 proposed.
+SRDP extends its existing mirror workflow (`.github/workflows/mirror.yml` and `deploy/mirror.yaml`) to mirror the remaining third-party images to ghcr.io.
 A deployment then pulls every image of the core from one registry, and the anonymous rate limit of Docker Hub no longer applies.
 
 ### Network policies between SRDP workloads
@@ -91,7 +92,7 @@ On Compose, the Compose networks separate the services, as [ADR-0018](./0018-dep
 - Bad, because the in-cluster Postgres shares nodes and memory with the apps that it serves.
 - Bad, because with the in-cluster Postgres the operators own the backups and restores of the platform state.
 - Bad, because an external Postgres differs from the container in Compose and kind, so a problem with TLS or roles can show up only in that deployment.
-- Bad, because the mirror of the third-party images is one more job in the release workflow.
+- Bad, because keeping the image list in `deploy/mirror.yaml` current adds maintenance to `.github/workflows/mirror.yml`.
 
 ## Pros and Cons of the Options
 

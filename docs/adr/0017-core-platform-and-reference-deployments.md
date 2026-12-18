@@ -85,8 +85,7 @@ A reference deployment depends only on what an SRDP release publishes.
 - The Secrets with fixed names from `deploy/secrets.toml`.
 - The IngressClass `srdp-traefik` and the Service names `srdp-<component>`.
 
-Today a release only publishes the images.
-Publishing the chart is a core issue that ADR-0016 decides.
+Today a release publishes the Python package and the images, while publishing the chart is a core issue that ADR-0016 decides.
 Until then a reference deployment reads the chart from this repository at a release tag.
 
 ### SRDP at the edge
@@ -158,7 +157,7 @@ An operator can also install the chart directly and create the Secrets by hand, 
 | Postgres | In the cluster by default (#123), or an external Postgres | The choice of a managed database |
 | GitOps | None, because the chart installs with `helm` or any GitOps tool | Flux, External Secrets and the cluster leaves |
 | Versions | Releases with a version number | The exact version that each environment pins |
-| Infrastructure | None | OpenTofu, the network, the egress IP, the mesh and Atlantis |
+| Infrastructure | None | Infrastructure provisioning, the network, the egress IP, operator access and infrastructure automation |
 
 ### A second Traefik next to the core
 
@@ -185,7 +184,8 @@ Two rules keep deploys and cloud keys apart from the core.
 
 - SRDP release tags and changes to the core never deploy an environment. Only a reviewed change to a leaf under `reference-deployments/` deploys the environment of that leaf.
 - No long-lived cloud credential lives in GitHub. A pipeline that can change the infrastructure of an operator acts only on the folder of its reference deployment, and it needs the approval of the owners of that folder, as ADR-0015 decides.
-- Such a pipeline keeps its keys on a machine of the reference deployment, as Atlantis does on Scaleway, or it gets a short-lived identity through OIDC federation. A GitHub workflow gets that identity only through a protected GitHub environment that the code owners of the folder approve.
+- Such a pipeline keeps its credentials on a self-hosted runner in the operator's infrastructure, or it gets a short-lived identity through OIDC federation.
+  A GitHub workflow gets that identity only through a protected GitHub environment that the code owners of the folder approve.
 
 The goal is to move the reference deployments into their own repository as soon as a deployment works strictly from published SRDP releases without cloning this repository.
 The boundary and the release contract stay the same after that split.

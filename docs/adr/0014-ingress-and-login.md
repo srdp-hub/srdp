@@ -44,16 +44,15 @@ Chosen option: "One Traefik and no route to the read-write Dagster", because eve
 
 | Routes | Role |
 |:---|:---|
-| Hub page, Zitadel, marimo, Streamlit, the API | `user` |
+| Hub page, marimo, Streamlit, Marquez, the API | `user` |
 | Read-only Dagster, DuckDB UI | `demo` |
+| Zitadel (`auth.<domain>`) | Own login (bypasses forward-auth) |
 | Read-write Dagster | No route |
 
-The DuckDB UI is a SQL console behind the login, and today it can write.
-It reads the lakehouse files with the S3 reader key, so it cannot change the files.
-It connects to the DuckLake catalog as the `postgres` superuser, so a user can change or delete the catalog and can reach the other databases on the same server.
-That makes it more dangerous than the read-only Dagster.
+The DuckDB UI is a SQL console behind the login.
+It connects to the DuckLake catalog as `ducklake_reader` (`READ_ONLY`) and reads lakehouse files with the S3 reader key, so it cannot mutate the catalog or data files.
+That credential is still deployment-wide across every table in the catalog.
 It stays reachable for the #37 demo on sample data only.
-#132 gives the apps a reader role that can only read the catalog, so no app gets the superuser password.
 Before any customer data arrives, it gets scoped credentials as [ADR-0009](./0009-data-plane-credential-materialization.md) requires.
 A reference deployment with a private entry can also move it there.
 
@@ -92,9 +91,11 @@ Three groups of routes bypass it, so the login can never send a request back int
 
 Three more rules prevent login failures.
 
-- The `oauth-errors` middleware only catches 401. A signed-in user without the role gets a 403 page and is not sent back to the sign-in page, because that would loop.
+- The `oauth-errors` middleware must only catch 401 so a signed-in user without the role gets a 403 page instead of looping back to sign-in.
+  Today both Compose (`config/traefik/dynamic/srdp.yml`) and the chart (`templates/ingress-auth.yaml`) still catch 403 and need a core fix.
 - The login uses one redirect URI on `auth.<domain>`, as #60 proposes. The cookie domain `.<domain>` makes one login valid on every hostname under the domain.
-- oauth2-proxy resolves `auth.<domain>` to the ClusterIP of the chart's Traefik with `hostAliases`. The issuer check then stays inside the cluster, with TLS and issuer verification on.
+- On local kind clusters, oauth2-proxy resolves `auth.<domain>` to the ClusterIP of the chart's Traefik with `hostAliases` so the issuer check stays inside the cluster with TLS and issuer verification on.
+  Cloud and GitOps deployments clear `hostAliases` (`[]`) and resolve `auth.<domain>` through DNS instead, because ClusterIPs are dynamic.
 
 ### When the login fails
 
@@ -107,7 +108,8 @@ On Compose, the operator uses a shell on the host.
 Two rules keep Zitadel itself recoverable.
 
 - At least two human admins exist, and both use MFA.
-- The password lockout stays off, because the login page is reachable for everyone and anyone could lock an admin account. MFA and a rate limit on the login paths in the chart's Traefik protect against password guessing.
+- The password lockout stays off, because the login page is reachable for everyone and anyone could lock an admin account.
+  MFA and a planned rate-limit middleware on the login paths in Traefik protect against password guessing.
 
 #60 and #69 decide how SRDP creates and restores the admin role.
 A separate issue covers the recovery of Zitadel itself, such as a changed master key or a restore from backup.
@@ -127,7 +129,7 @@ The same test fails when a route points at the read-write Dagster webserver.
 - Bad, because an operator needs `kubectl` access, or a shell on the Compose host, to use the read-write Dagster.
 - Bad, because a port-forward skips the login and the role check.
 - Bad, because operators also log in at `auth.<domain>`, so a broken Zitadel locks them out of every browser tool until they use a port-forward.
-- Bad, because the DuckDB UI is a SQL console with superuser access to the catalog until #132 is done.
+- Bad, because the DuckDB UI still uses a deployment-wide reader credential until ADR-0009 scoped credentials are implemented.
 - Bad, because the chart's Traefik also serves the routes of a second Traefik when the deployment does not set the class filter.
 
 ## Pros and Cons of the Options
@@ -147,7 +149,6 @@ The same test fails when a route points at the read-write Dagster webserver.
 
 ## Not verified
 
-- Whether the `oauth-errors` middleware loops on a 403 today. The design treats it as a loop until a test shows otherwise.
 - Whether Zitadel ships with the password lockout off.
 - Whether Traefik's CRD provider filters `IngressRoute` objects by `spec.ingressClassName`, or only by the `kubernetes.io/ingress.class` annotation.
 

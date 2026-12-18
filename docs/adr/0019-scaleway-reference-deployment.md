@@ -129,10 +129,10 @@ The blueprint's `postgres` module gives the managed database these properties.
 - It has only a private endpoint on the spoke's private network, so no database traffic passes the Public Gateway.
 - Scaleway makes automatic backups and encrypts the volume at rest.
 - One setting turns on high availability for production.
-- The managed database only creates an admin user, so the setup Job creates one role per app (#132), and no workload gets the admin credentials.
+- The managed database only creates an admin user, so the setup Job creates one role per app, and no workload gets the admin credentials.
 - Each app connects with its own role over TLS.
 
-The values of the Scaleway deployment turn the in-cluster Postgres off and point `global.postgresqlHost` at the private hostname of the managed database.
+The values of the Scaleway deployment turn the in-cluster Postgres off and point `global.postgresqlHost` at the private hostname of the managed database (once the chart wires `global.postgresqlHost` and external TLS trust through its subcharts).
 Dev also uses the managed database, because dev is identical to the stage design.
 The private connection, TLS and the roles are then proven in dev before stage and prod copy them.
 
