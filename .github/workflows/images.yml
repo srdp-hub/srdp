@@ -371,29 +371,32 @@ jobs:
           path: digests
           merge-multiple: true
 
+      - uses: regclient/actions/regctl-installer@dd58ad94f76adb73d8ac1bf75ed25f01545d5b32 # v0.2.0
+        with:
+          release: v0.11.7
+
       - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Two tags: the exact version, which never moves and is what deployments
-      # pin, and latest for trying SRDP out, moved only by a stable release and
-      # only after every image has its version tag. If a version tag already
-      # points at another digest, nothing is tagged. Tags that already point at
-      # the right digest are skipped, so "re-run failed jobs" finishes a release.
-      # Releasing an older line after a newer one would move latest back, which
-      # SRDP doesn't do, since it only maintains the newest release.
-      # skopeo copies the signed index unchanged (--preserve-digests fails
-      # instead of rewriting it), so a tag can only point at the signed digest.
+      # Tags the signed digest as the version, and as latest on a stable release
+      # once every version tag exists. A version tag never moves, and a correct
+      # tag is skipped, so "re-run failed jobs" finishes a release.
       - name: Tag
         env:
           VERSION: ${{ needs.version.outputs.version }}
           STABLE: ${{ needs.version.outputs.stable }}
         run: |
+          # Prints nothing for a missing tag, and fails on any other error.
           current_digest() {
-            if skopeo inspect --raw "docker://$1" > manifest.json 2>/dev/null; then
-              echo "sha256:$(sha256sum manifest.json | cut -d' ' -f1)"
+            local out
+            if out=$(regctl image digest "$1" 2>&1); then
+              echo "$out"
+            elif [[ "$out" != *"[http 404]"* ]]; then
+              echo "::error::Cannot read $1: $out" >&2
+              return 1
             fi
           }
 
@@ -418,12 +421,17 @@ jobs:
             for file in digests/*; do
               image="ghcr.io/srdp-hub/$(basename "$file")"
               digest=$(cat "$file")
-              if [ "$(current_digest "$image:$1")" = "$digest" ]; then
+              current=$(current_digest "$image:$1")
+              if [ "$current" = "$digest" ]; then
                 echo "$image:$1 already points at $digest"
                 continue
               fi
-              skopeo copy --all --preserve-digests --retry-times 3 \
-                "docker://$image@$digest" "docker://$image:$1"
+              regctl image copy --referrers "$image@$digest" "$image:$1"
+              tagged=$(current_digest "$image:$1")
+              if [ "$tagged" != "$digest" ]; then
+                echo "::error::$image:$1 points at ${tagged:-nothing}, not at $digest."
+                exit 1
+              fi
             done
           }
 
