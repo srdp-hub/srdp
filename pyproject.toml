@@ -1,6 +1,6 @@
 [project]
 name = "srdp"
-version = "0.4.0-rc.1"
+version = "0.4.0-rc.2"
 description = "Single Repo Data Platform: a composable, self-hostable data stack"
 license = { text = "MPL-2.0" }
 authors = [
