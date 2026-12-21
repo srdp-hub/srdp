@@ -32,3 +32,5 @@ PostgreSQL backs the platform's stateful services (Zitadel and Dagster, and the 
 ![SRDP architecture](images/architecture.png)
 
 See [Architecture & Conventions](04-architecture.md) for the service topology and the edge authentication model, and the [Architectural Decision Records](adr/index.md) for the design decisions behind the platform.
+
+Read [Platform Security](security.md#security-by-deployment-target) before deployment to understand which controls apply to Docker Compose and Kubernetes.
