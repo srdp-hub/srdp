@@ -1,6 +1,6 @@
 """dbt-defined assets — pure SQL models against the same DuckLake catalog the Polars pipeline writes to."""
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +21,7 @@ class CbsDbtTranslator(DagsterDbtTranslator):
     Polars pipeline's output.
     """
 
-    def get_asset_key(self, dbt_resource_props: dict[str, Any]) -> AssetKey:
+    def get_asset_key(self, dbt_resource_props: Mapping[str, Any]) -> AssetKey:
         """Map the dbt source `raw_population` onto the existing Polars asset key.
 
         Args:

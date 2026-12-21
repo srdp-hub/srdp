@@ -55,7 +55,7 @@ repos:
 
       - id: ty
         name: ty check
-        entry: uv run ty check src/srdp
+        entry: uv run ty check src/srdp projects
         language: system
         pass_filenames: false
         always_run: true

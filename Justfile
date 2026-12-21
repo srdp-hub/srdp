@@ -230,9 +230,9 @@ lint:
 	uv run ruff check src/ projects/
 	uv run ruff format --check src/ projects/
 
-# Run ty on src/srdp
+# Run ty on src/srdp and projects/
 typecheck:
-	uv run ty check src/srdp
+	uv run ty check src/srdp projects
 
 # Run pytest if tests/ has any, skip with a warning otherwise
 test:

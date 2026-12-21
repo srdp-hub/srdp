@@ -101,10 +101,9 @@ def raw_population() -> Output[pl.DataFrame]:
 @asset(kinds={"polars"})
 def population_by_province(raw_population: pl.LazyFrame) -> Output[pl.DataFrame]:
     """Total population per province, summed across age brackets."""
-    raw_population = raw_population.collect()
     province_expr = pl.col("province")
     total_expr = pl.col("population").sum().alias("total_population")
-    result = raw_population.group_by(province_expr).agg(total_expr).sort("total_population", descending=True)
+    result = raw_population.group_by(province_expr).agg(total_expr).sort("total_population", descending=True).collect()
     return Output(
         result,
         metadata={
@@ -122,10 +121,11 @@ def population_by_province(raw_population: pl.LazyFrame) -> Output[pl.DataFrame]
 @asset(kinds={"polars"})
 def population_by_age_group(raw_population: pl.LazyFrame) -> Output[pl.DataFrame]:
     """Total population per age bracket, summed across provinces."""
-    raw_population = raw_population.collect()
     age_bracket_expr = pl.col("age_bracket")
     total_expr = pl.col("population").sum().alias("total_population")
-    result = raw_population.group_by(age_bracket_expr).agg(total_expr).sort("total_population", descending=True)
+    result = (
+        raw_population.group_by(age_bracket_expr).agg(total_expr).sort("total_population", descending=True).collect()
+    )
     return Output(
         result,
         metadata={
@@ -159,17 +159,17 @@ def executive_summary(
     population_by_age_group: pl.LazyFrame,
 ) -> Output[str]:
     """Produce a short text summary of the Dutch population breakdown."""
-    population_by_province = population_by_province.collect()
-    population_by_age_group = population_by_age_group.collect()
-    top_p = population_by_province.row(0, named=True)
-    top_a = population_by_age_group.row(0, named=True)
-    total = population_by_province["total_population"].sum()
+    provinces_df = population_by_province.collect()
+    age_groups_df = population_by_age_group.collect()
+    top_p = provinces_df.row(0, named=True)
+    top_a = age_groups_df.row(0, named=True)
+    total = provinces_df["total_population"].sum()
     summary = (
         f"Total population (12 provinces): {total:,}\n"
         f"Largest province: {top_p['province']} ({top_p['total_population']:,})\n"
         f"Largest age group: {top_a['age_bracket']} ({top_a['total_population']:,})\n"
-        f"Provinces covered: {len(population_by_province)}\n"
-        f"Age brackets: {len(population_by_age_group)}"
+        f"Provinces covered: {len(provinces_df)}\n"
+        f"Age brackets: {len(age_groups_df)}"
     )
     return Output(
         summary,
