@@ -101,10 +101,9 @@ def raw_population() -> Output[pl.DataFrame]:
 @asset(kinds={"polars"})
 def population_by_province(raw_population: pl.LazyFrame) -> Output[pl.DataFrame]:
     """Total population per province, summed across age brackets."""
-    raw_df = raw_population.collect()
     province_expr = pl.col("province")
     total_expr = pl.col("population").sum().alias("total_population")
-    result = raw_df.group_by(province_expr).agg(total_expr).sort("total_population", descending=True)
+    result = raw_population.group_by(province_expr).agg(total_expr).sort("total_population", descending=True).collect()
     return Output(
         result,
         metadata={
@@ -122,10 +121,11 @@ def population_by_province(raw_population: pl.LazyFrame) -> Output[pl.DataFrame]
 @asset(kinds={"polars"})
 def population_by_age_group(raw_population: pl.LazyFrame) -> Output[pl.DataFrame]:
     """Total population per age bracket, summed across provinces."""
-    raw_df = raw_population.collect()
     age_bracket_expr = pl.col("age_bracket")
     total_expr = pl.col("population").sum().alias("total_population")
-    result = raw_df.group_by(age_bracket_expr).agg(total_expr).sort("total_population", descending=True)
+    result = (
+        raw_population.group_by(age_bracket_expr).agg(total_expr).sort("total_population", descending=True).collect()
+    )
     return Output(
         result,
         metadata={
