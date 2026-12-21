@@ -31,9 +31,10 @@ jobs:
       - uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6
         with:
           tflint_version: v0.65.0
-      # The ty hook runs in the project env, so it needs every extra src/srdp imports
+      # The ty hook runs in the project env, so it needs the extras that src/srdp imports
       # and the groups of the example apps in projects/.
-      - run: uv sync --locked --group dev --group streamlit --group marimo --extra ducklake --extra openlineage --extra api --extra dbt
+      # Install all groups and extras, as just init does, so a new group needs no change here.
+      - run: uv sync --locked --all-groups --all-extras
       # The gitleaks hook scans staged files, so it finds nothing on a CI checkout.
       # The secrets job below scans the commits of the pull request instead.
       - run: uv run pre-commit run --all-files --show-diff-on-failure
