@@ -101,6 +101,9 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
   An existing install keeps its admin, because Zitadel applies this setting only on a new database.
 - `deploy/opentofu/gcp/tofu.tfvars` is no longer tracked, because it held a real cookie secret. Rotate that secret where the GCP deploy ran.
 - A DuckLake settings error no longer prints the values it was given, so a misconfigured start cannot write the Postgres password or the S3 secret to the logs.
+- The DuckLake catalog password no longer shows in DuckDB errors or in `duckdb_databases()`.
+  `setup_ducklake()` and the dbt plugin pass the Postgres credentials in a temporary DuckDB secret, `ducklake_pg`, instead of the connection string.
+  A SQL console therefore lists this secret in `duckdb_secrets()`, with its password redacted.
 - Garage runs hardened.
   In the chart it runs as a non-root user with a read-only root filesystem, no capabilities, RuntimeDefault seccomp and no service account token.
   In Compose it gets a read-only root filesystem, no capabilities and `no-new-privileges`.
