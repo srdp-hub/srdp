@@ -38,6 +38,44 @@ def test_two_assets_cannot_share_a_table(lake):
     assert lake.sql("SELECT src FROM ducklake.raw.eu_orders").fetchall() == [("first",)]
 
 
+def test_a_refused_write_does_not_block_the_next(lake):
+    _write(lake, ["raw", "eu", "orders"], pl.DataFrame({"v": [1]}))
+    with pytest.raises(ValueError, match="belongs to asset"):
+        _write(lake, ["raw", "eu_orders"], pl.DataFrame({"v": [2]}))
+
+    _write(lake, ["raw", "eu", "orders"], pl.DataFrame({"v": [3]}))
+
+    assert lake.sql("SELECT v FROM ducklake.raw.eu_orders").fetchall() == [(3,)]
+
+
+@pytest.mark.parametrize("key", [["raw", "Orders"], ["RAW", "orders"]])
+def test_table_owner_ignores_upper_case(lake, key):
+    """DuckDB sees raw.Orders, RAW.orders and raw.orders as the same table."""
+    _write(lake, ["raw", "orders"], pl.DataFrame({"src": ["first"]}))
+
+    with pytest.raises(ValueError, match="belongs to asset raw/orders"):
+        _write(lake, key, pl.DataFrame({"src": ["second"]}))
+
+    assert lake.sql("SELECT src FROM ducklake.raw.orders").fetchall() == [("first",)]
+
+
+def test_owner_check_is_in_the_transaction(lake, monkeypatch):
+    """A table that another writer commits after the owner check is not replaced."""
+    check = DuckLakeIOManager._require_same_owner
+    other = lake.cursor()
+
+    def commit_in_between(self, path, owner):
+        check(self, path, owner)
+        monkeypatch.setattr(DuckLakeIOManager, "_require_same_owner", check)
+        _write(other, ["raw", "eu", "orders"], pl.DataFrame({"src": ["first"]}))
+
+    monkeypatch.setattr(DuckLakeIOManager, "_require_same_owner", commit_in_between)
+    with pytest.raises(duckdb.Error):
+        _write(lake, ["raw", "eu_orders"], pl.DataFrame({"src": ["second"]}))
+
+    assert lake.sql("SELECT src FROM ducklake.raw.eu_orders").fetchall() == [("first",)]
+
+
 def test_an_asset_replaces_its_own_table(lake):
     _write(lake, ["raw", "orders"], pl.DataFrame({"v": [1]}))
     _write(lake, ["raw", "orders"], pl.DataFrame({"v": [2]}))
@@ -53,11 +91,22 @@ def test_a_table_without_an_owner_is_adopted(lake):
     _write(lake, ["raw", "orders"], pl.DataFrame({"v": [2]}))
 
     assert lake.sql("SELECT v FROM ducklake.raw.orders").fetchall() == [(2,)]
+    with pytest.raises(ValueError, match="belongs to asset raw/orders"):
+        _write(lake, ["raw", "Orders"], pl.DataFrame({"v": [3]}))
 
 
-@pytest.mark.parametrize("key", [["my-raw", "orders"], ["raw", "2024_orders"], ["orders"]])
-def test_names_that_need_quotes_work(lake, key):
+@pytest.mark.parametrize(
+    ("key", "table"),
+    [
+        (["my-raw", "orders"], '"my-raw".orders'),
+        (["raw", "2024_orders"], 'raw."2024_orders"'),
+        (["orders"], "main.orders"),
+    ],
+)
+def test_names_that_need_quotes_work(lake, key, table):
     _write(lake, key, pl.DataFrame({"v": [1]}))
+
+    assert lake.sql(f"SELECT v FROM ducklake.{table}").fetchall() == [(1,)]
 
 
 def test_a_failed_write_keeps_the_old_table(lake):

@@ -554,7 +554,8 @@ class DuckLakeIOManager(IOManager):
         """Raise ``ValueError`` when another asset key wrote the table. A table without an owner passes."""
         _, schema, table = asset_key_path_to_table_ref(asset_key_path).split(".", 2)
         rows = self._conn.execute(
-            "SELECT comment FROM duckdb_tables() WHERE database_name = ? AND schema_name = ? AND table_name = ?",
+            "SELECT comment FROM duckdb_tables() "
+            "WHERE database_name = ? AND lower(schema_name) = lower(?) AND lower(table_name) = lower(?)",
             [CATALOG, schema, table],
         ).fetchall()
         current = rows[0][0] if rows else None
@@ -594,15 +595,15 @@ class DuckLakeIOManager(IOManager):
         ref = self._table_ref(path)
         owner = f"{_OWNER_PREFIX}{context.asset_key.to_user_string()}"
         self._ensure_schema(path)
-        self._require_same_owner(path, owner)
         self._conn.register("_data", obj)
         try:
             self._conn.execute("BEGIN")
             try:
+                self._require_same_owner(path, owner)
                 self._conn.execute(f"CREATE OR REPLACE TABLE {ref} AS SELECT * FROM _data")  # noqa: S608
                 self._conn.execute(f"COMMENT ON TABLE {ref} IS {_sql_string(owner)}")
                 self._conn.execute("COMMIT")
-            except duckdb.Error:
+            except Exception:
                 with contextlib.suppress(duckdb.Error):  # a failed COMMIT has already ended the transaction
                     self._conn.execute("ROLLBACK")
                 raise
