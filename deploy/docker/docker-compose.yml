@@ -432,7 +432,7 @@ services:
       dockerfile: projects/cbs-example/streamlit/Dockerfile
     container_name: srdp-streamlit
     environment:
-      # The edge removes every cookie, and this check needs one. CORS still refuses other sites.
+      # This check needs a cookie, and apps receive none.
       STREAMLIT_SERVER_ENABLE_XSRF_PROTECTION: "false"
       DUCKLAKE_PG_HOST: postgres
       DUCKLAKE_PG_USER: ducklake_reader

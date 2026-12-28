@@ -533,8 +533,7 @@ class DuckLakeIOManager(IOManager):
     - ``["raw", "orders"]``       → ``ducklake.raw.orders``
     - ``["raw", "eu", "orders"]`` → ``ducklake.raw.eu_orders``
 
-    Outputs are written as ``CREATE OR REPLACE TABLE``, so a partitioned asset is refused.
-    A table records the asset key that wrote it, and another asset cannot replace it.
+    Each write replaces the whole table. Partitioned assets are refused.
     Inputs are returned as ``pl.LazyFrame`` — operations are pushed down
     to DuckDB at ``.collect()`` time, enabling DuckLake file pruning.
     """

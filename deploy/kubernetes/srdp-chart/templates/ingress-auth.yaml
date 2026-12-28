@@ -30,7 +30,7 @@ spec:
       - "X-Auth-Request-Access-Token"
 
 ---
-# After the login check, so no app or project receives the login session.
+# Apps receive no cookies.
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:

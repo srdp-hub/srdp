@@ -32,9 +32,7 @@ run_coordinator:
         value: backfill
         limit: 1
 
-# Same limit as the chart's dagsterDaemon.runMonitoring, a test checks.
-# The default launcher cannot see that a run died, so only the maximum runtime frees its queue slot.
-# A job that needs more time sets the tag dagster/max_runtime, in seconds.
+# Frees the queue slot of a lost run. Keep equal to the chart.
 run_monitoring:
   enabled: true
   max_runtime_seconds: 21600

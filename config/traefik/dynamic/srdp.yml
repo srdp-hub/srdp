@@ -165,7 +165,7 @@ http:
           - "X-Auth-Request-User"
           - "X-Auth-Request-Email"
           - "X-Auth-Request-Access-Token"
-    # After the login check, so no app or project receives the login session.
+    # Apps receive no cookies.
     no-cookies:
       headers:
         customRequestHeaders:
