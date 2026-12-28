@@ -23,6 +23,7 @@ PostgreSQL is the stateful backend. It stores run history, event logs, schedules
 
 - Use typed return annotations: `Output[pl.DataFrame]`, `Output[str]`.
 - Register `ducklake_io_manager` under the `"io_manager"` key, so it's every asset's default instead of an opt-in. An asset that can't produce a `pl.DataFrame`/`pl.LazyFrame` needs an explicit, differently-named `io_manager_key` to opt out visibly.
+- Do not set `partitions_def` on an asset that uses `ducklake_io_manager`. It replaces the whole table, so it refuses partitioned assets.
 - `defs = Definitions(...)` is the only top-level export in `definitions.py`.
 
 ### K8s resource profiles
