@@ -26,7 +26,7 @@ def test_rewrite_head_sets_localhost_identity() -> None:
     assert out.endswith("\r\n\r\n")
 
 
-def test_rewrite_head_drops_forwarded_headers_case_insensitively() -> None:
+def test_rewrite_head_drops_forwarded_headers() -> None:
     """The X-Forwarded-* headers never reach DuckDB."""
     head = b"GET / HTTP/1.1\r\nx-forwarded-for: 1.2.3.4\r\nX-Forwarded-Proto: https"
     assert b"forwarded" not in rewrite_head(head).lower()
@@ -40,7 +40,7 @@ def test_rewrite_head_drops_cookies() -> None:
     assert b"Accept: */*" in out
 
 
-def test_rewrite_head_closes_the_connection_unless_upgrading() -> None:
+def test_rewrite_head_closes_the_connection() -> None:
     """A kept-alive connection would skip the rewrite on its second request."""
     assert b"Connection: close" in rewrite_head(b"GET / HTTP/1.1\r\nConnection: keep-alive")
     upgraded = rewrite_head(b"GET / HTTP/1.1\r\nUpgrade: websocket\r\nConnection: Upgrade")
@@ -92,7 +92,7 @@ async def _with_proxy(upstream_port: int, check: Callable[[int], Awaitable[None]
         task.cancel()
 
 
-def test_proxy_forwards_rewritten_request_and_returns_response() -> None:
+def test_proxy_passes_request_and_response() -> None:
     """A request reaches the upstream rewritten, and the response comes back."""
     seen: list[bytes] = []
 
@@ -120,7 +120,7 @@ def test_proxy_forwards_rewritten_request_and_returns_response() -> None:
     asyncio.run(run())
 
 
-def test_proxy_delivers_the_response_after_the_client_half_closes() -> None:
+def test_proxy_answers_a_half_closed_client() -> None:
     """A client that stops sending still receives the response."""
 
     async def upstream(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:

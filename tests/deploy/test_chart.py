@@ -35,14 +35,19 @@ def _chart_dependencies() -> None:
 
 def render(*values_files: str, set_values: tuple[str, ...] = (), extra_args: tuple[str, ...] = ()) -> list[Manifest]:
     """Render the chart with the given values files (relative to the chart), --set overrides and raw helm args."""
-    args = ["helm", "template", "srdp", str(CHART_DIR), "--namespace", "srdp"]
+    # The schema of the Zitadel subchart needs a download for every render.
+    args = ["helm", "template", "srdp", str(CHART_DIR), "--namespace", "srdp", "--skip-schema-validation"]
     for values_file in values_files:
         args += ["-f", str(CHART_DIR / values_file)]
     for set_value in set_values:
         args += ["--set", set_value]
     args += extra_args
     # Fixed argv, no shell: every argument comes from this test module.
-    result = subprocess.run(args, capture_output=True, text=True, check=True)  # noqa: S603
+    try:
+        result = subprocess.run(args, capture_output=True, text=True, check=True)  # noqa: S603
+    except subprocess.CalledProcessError as error:
+        error.add_note(error.stderr)
+        raise
     return [doc for doc in yaml.safe_load_all(result.stdout) if doc]
 
 
@@ -117,7 +122,7 @@ def test_compose_and_chart_queue_runs_the_same_way(local: list[Manifest]) -> Non
         assert coordinator["config"]["tag_concurrency_limits"] == backfills
 
 
-def test_compose_and_chart_stop_runs_at_the_same_limit(local: list[Manifest]) -> None:
+def test_both_targets_have_the_same_run_limit(local: list[Manifest]) -> None:
     """A run that died with its worker frees its queue slot at this limit."""
     instance = yaml.safe_load(find(local, "ConfigMap", "srdp-dagster-instance")["data"]["dagster.yaml"])
     compose = yaml.safe_load((REPO_ROOT / "config" / "dagster" / "dagster.yaml").read_text())
