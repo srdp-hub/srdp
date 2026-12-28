@@ -6,9 +6,11 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "tag-release-images.sh"
+WORKFLOW = REPO_ROOT / ".github" / "workflows" / "images.yml"
 REGISTRY = "registry.test/srdp"
 SIGNED = "sha256:" + "a" * 64
 OTHER = "sha256:" + "b" * 64
@@ -151,3 +153,17 @@ def test_no_digests_stops(registry) -> None:
     result = tag(registry)
     assert result.returncode == 1
     assert "holds no digests" in result.stderr
+
+
+@pytest.mark.parametrize(("version", "stable"), [("1.0.0", "true"), ("1.0.0-rc.1", "false")])
+def test_workflow_always_sets_stable(tmp_path, version, stable) -> None:
+    """The version job outputs an explicit value, because the tag script rejects an empty STABLE."""
+    bash = shutil.which("bash")
+    assert bash is not None
+    steps = yaml.safe_load(WORKFLOW.read_text())["jobs"]["version"]["steps"]
+    script = next(step["run"] for step in steps if step.get("id") == "version")
+    (tmp_path / "pyproject.toml").write_text(f'version = "{version}"\n')
+    output = tmp_path / "output"
+    env = {"PATH": os.environ["PATH"], "TAG_NAME": f"v{version}", "GITHUB_OUTPUT": str(output)}
+    subprocess.run([bash, "-e", "-c", script], env=env, cwd=tmp_path, check=True)  # noqa: S603
+    assert output.read_text().splitlines() == [f"version={version}", f"stable={stable}"]

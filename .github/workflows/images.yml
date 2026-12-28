@@ -214,6 +214,8 @@ jobs:
           # Pre-releases never move latest.
           if [ -z "${BASH_REMATCH[4]}" ]; then
             echo "stable=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "stable=false" >> "$GITHUB_OUTPUT"
           fi
 
   # Push by digest, scan, sign and attest. Untagged until the tag job runs.
