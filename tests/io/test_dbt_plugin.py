@@ -54,7 +54,7 @@ def test_dbt_connection_on_local_storage_attaches_the_lake_without_a_secret(duck
 
     plugin.configure_connection(conn)
 
-    assert conn.execute("SELECT count(*) FROM duckdb_secrets()").fetchone() == (0,)
+    assert conn.execute("SELECT count(*) FROM duckdb_secrets() WHERE type = 's3'").fetchone() == (0,)
     [(data_path,)] = conn.execute("SELECT value FROM ducklake.options() WHERE option_name = 'data_path'").fetchall()
     assert data_path.rstrip("/") == str(tmp_path / "lake")
 

@@ -15,7 +15,7 @@ from srdp.setup.catalog import setup_catalogs
 if TYPE_CHECKING:
     from tests.conftest import Postgres
 
-# A space, a quote and a backslash, which the libpq connection string must keep intact.
+# A space, a quote and a backslash, which the password must keep on its way to Postgres.
 WRITER_PW = "wr ite'r\\pw"
 READER_PW = "re ad'er\\pw"
 
