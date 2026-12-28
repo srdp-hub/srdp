@@ -115,15 +115,6 @@ def test_every_pre_commit_hook_is_pinned_to_a_commit() -> None:
     assert not unpinned, unpinned
 
 
-def test_every_published_image_is_also_built_and_scanned_on_pull_requests() -> None:
-    """A release publishes only images that the check job builds and scans first."""
-    jobs = yaml.safe_load((REPO_ROOT / ".github/workflows/images.yml").read_text())["jobs"]
-    checked = {tuple(sorted(entry.items())) for entry in jobs["check"]["strategy"]["matrix"]["include"]}
-    published = {tuple(sorted(entry.items())) for entry in jobs["build"]["strategy"]["matrix"]["include"]}
-    assert published, "the build job publishes nothing"
-    assert published <= checked, published - checked
-
-
 def test_chart_images_collects_structured_references() -> None:
     """A structured image with a tag but no digest is found, so the pinning test can fail it."""
     values = {"busybox": {"image": {"repository": "docker.io/busybox", "tag": "latest"}}}

@@ -221,6 +221,9 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
 - Concurrent requests to the API's catalog endpoints no longer fail or return a wrong result (#168).
   Each request now uses its own cursor on the shared DuckLake connection.
 - The API's table info and preview endpoints no longer return 500 for every existing table on DuckDB 2.0.
+- A release now tags its images.
+  The `tag` job of `images.yml` failed on `0.4.0-rc.1` and `0.4.0-rc.2`, because skopeo would change the digest of the signed image index.
+  It now uses regctl, which keeps that digest, so the version tag points at the signed image.
 
 ## [0.3.1] - 2026-09-27
 
