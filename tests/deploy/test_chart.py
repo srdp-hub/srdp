@@ -1274,3 +1274,28 @@ def test_gated_hosts_match_compose(local: list[Manifest]) -> None:
 
     chart_hosts = {rule["host"] for rule in ingress["spec"]["rules"]}
     assert chart_hosts == set(compose_gated_hosts(routes, "srdp.localhost"))
+
+
+def test_no_app_receives_the_login_cookie(local: list[Manifest]) -> None:
+    """The last middleware of every route with a login check removes all cookies, on both targets."""
+    routes = yaml.safe_load((REPO_ROOT / "config" / "traefik" / "dynamic" / "srdp.yml").read_text())["http"]
+    compose = [r["middlewares"] for r in routes["routers"].values() if "middlewares" in r]
+    key = "traefik.ingress.kubernetes.io/router.middlewares"
+    chart = [m["metadata"]["annotations"][key] for m in local if key in (m["metadata"].get("annotations") or {})]
+    checked = [names for names in chart if "oauth-auth" in names]
+    assert compose
+    assert checked
+    assert all(names[-1] == "no-cookies" for names in compose)
+    assert all(names.endswith("-no-cookies@kubernetescrd") for names in checked)
+    removed = {"headers": {"customRequestHeaders": {"Cookie": ""}}}
+    assert routes["middlewares"]["no-cookies"] == removed
+    assert find(local, "Middleware", "no-cookies")["spec"] == removed
+
+
+def test_streamlit_uploads_need_no_cookie(local: list[Manifest]) -> None:
+    """Streamlit's own cookie check is off on both targets, because the edge removes every cookie."""
+    name = "STREAMLIT_SERVER_ENABLE_XSRF_PROTECTION"
+    compose = yaml.safe_load((REPO_ROOT / "deploy" / "docker" / "docker-compose.yml").read_text())["services"]
+    assert compose["streamlit"]["environment"][name] == "false"
+    container = find(local, "Deployment", "streamlit")["spec"]["template"]["spec"]["containers"][0]
+    assert {"name": name, "value": "false"} in container["env"]

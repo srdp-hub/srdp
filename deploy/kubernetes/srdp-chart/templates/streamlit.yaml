@@ -30,6 +30,9 @@ spec:
           envFrom:
             {{- include "srdp.ducklakeEnvFrom" . | nindent 12 }}
           env:
+            # The edge removes every cookie, and this check needs one. CORS still refuses other sites.
+            - name: STREAMLIT_SERVER_ENABLE_XSRF_PROTECTION
+              value: "false"
             {{- include "srdp.ducklakeEnv" . | nindent 12 }}
           {{- include "srdp.ducklakeVolumeMounts" . | nindent 10 }}
       {{- include "srdp.ducklakeVolumes" . | nindent 6 }}
