@@ -22,7 +22,7 @@ empty catalog.
 import duckdb
 from dbt.adapters.duckdb.plugins import BasePlugin
 
-from srdp.io.ducklake import DuckLakeSettings, attach_catalog
+from srdp.io.ducklake import CATALOG, DuckLakeSettings, attach_catalog
 
 
 class Plugin(BasePlugin):
@@ -35,3 +35,7 @@ class Plugin(BasePlugin):
             conn: The connection dbt-duckdb just opened.
         """
         attach_catalog(conn, DuckLakeSettings())
+        if self.creds is not None:
+            # Without this mark, dbt replaces a model with DROP ... CASCADE, which DuckLake refuses.
+            # dbt-duckdb has no public setting for a catalog that a plugin attaches.
+            self.creds._ducklake_dbs.add(CATALOG)  # noqa: SLF001

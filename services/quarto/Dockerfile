@@ -12,7 +12,7 @@ RUN quarto render
 # ---
 
 # Stage 2: Serve the static files using a hardened Nginx image
-FROM dhi.io/nginx:1.30@sha256:8a59b132d68c44e8b4e463a5239eea0ab6d81d4982de07eb921bd1f77ea4b1ee
+FROM dhi.io/nginx:1.30@sha256:0dda92d3c5e897cb13bf1b04c8d6ba7701073084eb8172413ebeb6ce8ab60bba
 
 # Copy the built static site from the 'builder' stage
 COPY --from=builder /app/_site /usr/share/nginx/html
