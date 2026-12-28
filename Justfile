@@ -236,6 +236,10 @@ test:
 		echo "warning: no tests/ found, skipping."; \
 	fi
 
+# Check the packages in uv.lock for known vulnerabilities
+audit:
+	uv audit --frozen
+
 # Run lint + typecheck + test
 ci: lint typecheck test
 

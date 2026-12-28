@@ -4,6 +4,34 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+Upgrade soon, because `0.4.0` has a login service with known account takeovers.
+Make a backup of Postgres first. Zitadel changes its database during the upgrade, so going back to `0.4.0` needs that backup.
+On Kubernetes, nobody can sign in until the Job `srdp-zitadel-setup` completes.
+
+### Security
+
+- Zitadel and its login page go from 4.11.1 to 4.23.2, which fixes published critical and high vulnerabilities. Users must sign in again after the upgrade.
+- oauth2-proxy goes from 7.13.0 to 7.15.6, and Traefik from 3.6.2 to 3.7.23.
+- New installations do not let visitors register a user or an organization. An existing installation keeps its settings, so switch both off in the Zitadel console, under Default settings, Login Behavior and Security.
+- `orjson` is gone from the images. It has critical vulnerabilities without a fixed version, and Dagster 1.13.35 no longer uses it.
+- New base images fix the known high vulnerabilities in OpenSSL and glibc.
+- `sqlparse`, `docutils` and `filelock` are updated to versions without known vulnerabilities.
+
+### Fixed
+
+- A dbt model can be built more than once. In `0.4.0`, every run of `srdp_etl_job` after the first one failed with `Cascade Drop not supported in DuckLake`.
+- The marimo example shows the age breakdown and the CBS income data again.
+
+### Changed
+
+- Dagster is 1.13.35 on both targets, in the images and in the Helm subchart.
+- The Zitadel subchart is 9.34.1, because older versions check the new login page at an address that no longer exists.
+- Helm 3.22.2 and 4.3.3 still reject the chart. The prerequisites describe which version to use.
+
+### Removed
+
+- The unused development dependency `uv-secure`.
+
 ## [0.4.0] - 2026-12-28
 
 ### Added

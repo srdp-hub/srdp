@@ -826,11 +826,6 @@ def test_vhost_url_style_from_the_chart_reaches_the_bucket_wait(tmp_path: Path) 
 # A digest, or a full major.minor.patch tag. Never `latest`.
 DIGEST = re.compile(r"@sha256:[0-9a-f]{64}$")
 EXACT_TAG = re.compile(r"v?\d+\.\d+\.\d+")
-# Images that cannot be pinned from this repo, with the reason.
-UNPINNABLE = {
-    # Hardcoded in the zitadel subchart's login and setup templates.
-    "wait4x/wait4x:3.6",
-}
 PLATFORM_REGISTRY = "ghcr.io/srdp-hub"
 DOCKER_HUB_PREFIXES = ("registry-1.docker.io/", "docker.io/", "library/")
 
@@ -918,7 +913,7 @@ def test_every_chart_image_is_pinned(case: str) -> None:
     images = set(manifest_images(render(*values_files, set_values=set_values)))
     # Our own images are tagged with the release (or dev locally), which the next tests check.
     own = {i for i in images if i.startswith((f"{DEFAULT_REGISTRY}/", f"{PLATFORM_REGISTRY}/"))}
-    unpinned = {i for i in images if not is_pinned(i)} - own - UNPINNABLE
+    unpinned = {i for i in images if not is_pinned(i)} - own
     assert not unpinned, unpinned
 
 

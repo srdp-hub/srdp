@@ -66,7 +66,6 @@ marimo = [
 dev = [
     { include-group = "lint" },
     { include-group = "test" },
-    { include-group = "security" },
 ]
 lint = [
     "ruff>=0.15.0",
@@ -76,9 +75,6 @@ lint = [
 test = [
     "pytest>=9.0.0",
     "pytest-cov>=6.0.0",
-]
-security = [
-    "uv-secure>=0.15.4",
 ]
 
 [build-system]
