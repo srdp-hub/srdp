@@ -117,6 +117,15 @@ def test_compose_and_chart_queue_runs_the_same_way(local: list[Manifest]) -> Non
         assert coordinator["config"]["tag_concurrency_limits"] == backfills
 
 
+def test_compose_and_chart_stop_runs_at_the_same_limit(local: list[Manifest]) -> None:
+    """A run that died with its worker frees its queue slot at this limit."""
+    instance = yaml.safe_load(find(local, "ConfigMap", "srdp-dagster-instance")["data"]["dagster.yaml"])
+    compose = yaml.safe_load((REPO_ROOT / "config" / "dagster" / "dagster.yaml").read_text())
+    for monitoring in (instance["run_monitoring"], compose["run_monitoring"]):
+        assert monitoring["enabled"] is True
+        assert monitoring["max_runtime_seconds"] == 21600
+
+
 @pytest.mark.parametrize(
     "name",
     ["srdp-dagster-user-deployments-cbs-example", "api", "duckdb-ui", "marimo", "streamlit"],

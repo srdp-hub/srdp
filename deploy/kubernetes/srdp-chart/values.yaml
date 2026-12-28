@@ -429,6 +429,9 @@ dagster:
             - key: workload_kind
               value: backfill
               limit: 1
+    runMonitoring:
+      enabled: true
+      maxRuntimeSeconds: 21600
   runLauncher:
     type: K8sRunLauncher
     config:
