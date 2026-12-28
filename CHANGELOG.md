@@ -20,11 +20,13 @@ On Kubernetes, nobody can sign in until the Job `srdp-zitadel-setup` completes.
 ### Fixed
 
 - A dbt model can be built more than once. In `0.4.0`, every run of `srdp_etl_job` after the first one failed with `Cascade Drop not supported in DuckLake`.
+- The marimo example shows the age breakdown and the CBS income data again.
 
 ### Changed
 
 - Dagster is 1.13.35 on both targets, in the images and in the Helm subchart.
 - The Zitadel subchart is 9.34.1, because older versions check the new login page at an address that no longer exists.
+- Helm 3.22.2 and 4.3.3 still reject the chart. The prerequisites describe which version to use.
 
 ### Removed
 
