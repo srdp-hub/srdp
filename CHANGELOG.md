@@ -4,6 +4,8 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-28
+
 ### Added
 
 - The local stacks generate their own credentials, so no password lives in a tracked file.
@@ -302,7 +304,8 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
 
 Initial release.
 
-[Unreleased]: https://github.com/srdp-hub/srdp/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/srdp-hub/srdp/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/srdp-hub/srdp/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/srdp-hub/srdp/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/srdp-hub/srdp/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/srdp-hub/srdp/compare/0.1.0...v0.2.0
