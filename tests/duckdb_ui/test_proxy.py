@@ -32,6 +32,14 @@ def test_rewrite_head_drops_forwarded_headers_case_insensitively() -> None:
     assert b"forwarded" not in rewrite_head(head).lower()
 
 
+def test_rewrite_head_drops_cookies() -> None:
+    """The UI server needs no cookies."""
+    head = b"GET / HTTP/1.1\r\nCookie: _oauth2_proxy=session\r\ncookie: other=1\r\nAccept: */*"
+    out = rewrite_head(head)
+    assert b"cookie" not in out.lower()
+    assert b"Accept: */*" in out
+
+
 def test_rewrite_head_closes_the_connection_unless_upgrading() -> None:
     """A kept-alive connection would skip the rewrite on its second request."""
     assert b"Connection: close" in rewrite_head(b"GET / HTTP/1.1\r\nConnection: keep-alive")

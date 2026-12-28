@@ -21,7 +21,8 @@ _REWRITTEN = {
     "origin": f"Origin: http://{_LOCAL_HOST}",
     "referer": f"Referer: http://{_LOCAL_HOST}/",
 }
-_DROPPED = {"x-forwarded-for", "x-forwarded-proto", "x-forwarded-port", "x-forwarded-host"}
+# The UI server needs no cookies.
+_DROPPED = {"cookie", "x-forwarded-for", "x-forwarded-proto", "x-forwarded-port", "x-forwarded-host"}
 _REQUEST_LINE = re.compile(rb"^[A-Z]{3,10} [^\s]+ HTTP/1\.[01]$")
 _HEADER_NAME = re.compile(rb"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
 _HEAD_END = b"\r\n\r\n"
@@ -48,7 +49,7 @@ def rewrite_head(head: bytes) -> bytes:
     """Rewrite a request head so DuckDB's UI server accepts it.
 
     Sets `Host`, `Origin` and `Referer` to the localhost values and removes
-    the `X-Forwarded-*` headers. Forces `Connection: close` unless the request
+    the cookies and the `X-Forwarded-*` headers. Forces `Connection: close` unless the request
     upgrades, so no later request skips the rewrite.
 
     Args:
