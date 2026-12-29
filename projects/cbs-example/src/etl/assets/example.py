@@ -143,7 +143,7 @@ def population_by_age_group(raw_population: pl.LazyFrame) -> Output[pl.DataFrame
 @asset(io_manager_key="fs_io_manager")
 def top_province(population_by_province: pl.LazyFrame) -> Output[str]:
     """Pick the single most populous province."""
-    winner = population_by_province.collect().row(0, named=True)
+    winner = population_by_province.top_k(1, by="total_population").collect().row(0, named=True)
     return Output(
         winner["province"],
         metadata={
@@ -161,8 +161,8 @@ def executive_summary(
     """Produce a short text summary of the Dutch population breakdown."""
     provinces_df = population_by_province.collect()
     age_groups_df = population_by_age_group.collect()
-    top_p = provinces_df.row(0, named=True)
-    top_a = age_groups_df.row(0, named=True)
+    top_p = provinces_df.top_k(1, by="total_population").row(0, named=True)
+    top_a = age_groups_df.top_k(1, by="total_population").row(0, named=True)
     total = provinces_df["total_population"].sum()
     summary = (
         f"Total population (12 provinces): {total:,}\n"
