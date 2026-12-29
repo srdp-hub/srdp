@@ -2,8 +2,8 @@ apiVersion: v2
 name: srdp-chart
 description: Umbrella chart for SRDP Platform (Traefik + Zitadel + Oauth2Proxy + Apps)
 type: application
-version: 0.4.0-rc.2
-appVersion: "0.4.0-rc.2"
+version: 0.4.0
+appVersion: "0.4.0"
 
 dependencies:
   - name: traefik
@@ -12,7 +12,7 @@ dependencies:
     condition: traefik.enabled
 
   - name: zitadel
-    version: 9.13.0
+    version: 9.34.1
     repository: https://charts.zitadel.com
     condition: zitadel.enabled
 
@@ -28,6 +28,6 @@ dependencies:
     condition: oauth2-proxy.enabled
 
   - name: dagster
-    version: 1.13.20
+    version: 1.13.35
     repository: https://dagster-io.github.io/helm
     condition: dagster.enabled

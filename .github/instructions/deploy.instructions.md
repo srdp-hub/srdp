@@ -41,7 +41,10 @@ Placeholders use the `CHANGE_ME_*` prefix convention.
 Registry: `[deploy] registry` in `srdp.toml`.
 The Justfile passes it to builds and to the chart, so never hardcode it elsewhere.
 
-The images and their Dockerfiles are listed in the `kind-load-images` recipe in the `Justfile`.
+List every image once in `deploy/images.toml`, with its build context and Dockerfile.
+`images.yml` and `just kind-load-images` run `scripts/images.py`, which reads that list each time.
+To add or remove an image, edit only `deploy/images.toml`.
+Do not add image names to `images.yml`.
 Images that are built from the repo root (the Python ones copy `pyproject.toml`, `uv.lock`, `src/` and `projects/`) need the repo root as build context.
 Every release publishes the platform images and the example project images to ghcr.io (`.github/workflows/images.yml`).
 In a Dockerfile, run `uv sync` with explicit extras (`--extra x`). Never use `--all-extras`, because it adds dev dependencies.

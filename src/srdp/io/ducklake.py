@@ -24,7 +24,7 @@ from srdp.io.storage import StorageBackend
 
 logger = logging.getLogger("srdp.io.ducklake")
 
-_CATALOG = "ducklake"
+CATALOG = "ducklake"
 _DEFAULT_SCHEMA = "main"
 
 
@@ -478,7 +478,7 @@ def _attach_sql(settings: DuckLakeSettings, backend: StorageBackend) -> str:
     catalog = _sql_string(f"ducklake:postgres:{settings.pg_connection_string}")
     data_path = _sql_string(backend.get_base_path())
     read_only = ", READ_ONLY" if settings.read_only else ""
-    return f"ATTACH {catalog} AS {_CATALOG} (DATA_PATH {data_path}, OVERRIDE_DATA_PATH TRUE{read_only})"
+    return f"ATTACH {catalog} AS {CATALOG} (DATA_PATH {data_path}, OVERRIDE_DATA_PATH TRUE{read_only})"
 
 
 # ---------------------------------------------------------------------------
@@ -507,7 +507,7 @@ def asset_key_path_to_table_ref(asset_key_path: list[str]) -> str:
     else:
         schema = asset_key_path[0]
         table = "_".join(asset_key_path[1:])
-    return f"{_CATALOG}.{schema}.{table}"
+    return f"{CATALOG}.{schema}.{table}"
 
 
 class DuckLakeIOManager(IOManager):
@@ -537,7 +537,7 @@ class DuckLakeIOManager(IOManager):
         Args:
             schema: Schema name to create inside the ``ducklake`` catalog.
         """
-        self._conn.execute(f"CREATE SCHEMA IF NOT EXISTS {_CATALOG}.{schema}")
+        self._conn.execute(f"CREATE SCHEMA IF NOT EXISTS {CATALOG}.{schema}")
 
     def handle_output(self, context: OutputContext, obj: pl.DataFrame | pl.LazyFrame) -> None:
         """Write a Polars DataFrame or LazyFrame to a DuckLake table.
