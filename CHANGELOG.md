@@ -27,6 +27,9 @@ On Kubernetes, nobody can sign in until the Job `srdp-zitadel-setup` completes.
 - Dagster is 1.13.35 on both targets, in the images and in the Helm subchart.
 - The Zitadel subchart is 9.34.1, because older versions check the new login page at an address that no longer exists.
 - Helm 3.22.2 and 4.3.3 still reject the chart. The prerequisites describe which version to use.
+- `ty` checks `projects/` too, in the pre-commit hook, `just typecheck` and CI.
+  CI's pre-commit job installs all groups and extras (`--all-groups --all-extras`), as `just init` does, so `ty` can resolve the imports of the example apps.
+  Code that you copied into `projects/` must now pass `ty`.
 
 ### Removed
 
@@ -179,9 +182,6 @@ On Kubernetes, nobody can sign in until the Job `srdp-zitadel-setup` completes.
   Its role no longer uses the literal password `marquez`, and its config no longer holds the unused OpenSearch settings.
 - Chart templates read the Postgres host from `global.postgresqlHost`, so production's `db-postgresql-primary` works without template edits.
 - CI installs the `dbt` extra, so `ty` can resolve the dbt-duckdb plugin's imports.
-- `ty` checks `projects/` too, in the pre-commit hook, `just typecheck` and CI.
-  CI's pre-commit job installs all groups and extras (`--all-groups --all-extras`), as `just init` does, so `ty` can resolve the imports of the example apps.
-  Code that you copied into `projects/` must now pass `ty`.
 - The cbs-example dbt profile attaches DuckLake through `srdp.io.dbt_plugin` and holds no storage settings of its own.
 - `just local-deploy` passes extra arguments to both of its `helm` calls.
 - On Kubernetes, each database consumer waits in an init container until it can log in to its own database with its own password.
