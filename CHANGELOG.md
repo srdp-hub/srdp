@@ -4,6 +4,8 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-29
+
 Upgrade soon, because `0.4.0` has a login service with known account takeovers.
 Make a backup of Postgres first. Zitadel changes its database during the upgrade, so going back to `0.4.0` needs that backup.
 On Kubernetes, nobody can sign in until the Job `srdp-zitadel-setup` completes.
@@ -342,7 +344,8 @@ Replace the cookie secret of oauth2-proxy after the upgrade, so that older sessi
 
 Initial release.
 
-[Unreleased]: https://github.com/srdp-hub/srdp/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/srdp-hub/srdp/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/srdp-hub/srdp/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/srdp-hub/srdp/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/srdp-hub/srdp/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/srdp-hub/srdp/compare/v0.2.0...v0.3.0
