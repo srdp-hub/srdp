@@ -167,7 +167,6 @@ docstring-code-format = true
 
 [tool.ty.src]
 exclude = [
-    "projects/",
     "services/",
 ]
 
