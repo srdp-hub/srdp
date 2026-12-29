@@ -1,5 +1,6 @@
 """DuckLake catalog settings, connection management, and Dagster IO manager."""
 
+import contextlib
 import logging
 import time
 from pathlib import Path
@@ -26,6 +27,7 @@ logger = logging.getLogger("srdp.io.ducklake")
 
 CATALOG = "ducklake"
 _DEFAULT_SCHEMA = "main"
+_OWNER_PREFIX = "dagster asset: "
 
 
 # ---------------------------------------------------------------------------
@@ -510,6 +512,18 @@ def asset_key_path_to_table_ref(asset_key_path: list[str]) -> str:
     return f"{CATALOG}.{schema}.{table}"
 
 
+def _quote_identifier(name: str) -> str:
+    """Quote ``name`` as a SQL identifier, doubling embedded quotes."""
+    escaped = name.replace('"', '""')
+    return f'"{escaped}"'
+
+
+def _quoted_table_ref(asset_key_path: list[str]) -> str:
+    """Return the table reference of an asset key with the schema and table quoted for SQL."""
+    catalog, schema, table = asset_key_path_to_table_ref(asset_key_path).split(".", 2)
+    return f"{catalog}.{_quote_identifier(schema)}.{_quote_identifier(table)}"
+
+
 class DuckLakeIOManager(IOManager):
     """Dagster IO manager that persists asset outputs as DuckLake tables.
 
@@ -519,7 +533,7 @@ class DuckLakeIOManager(IOManager):
     - ``["raw", "orders"]``       → ``ducklake.raw.orders``
     - ``["raw", "eu", "orders"]`` → ``ducklake.raw.eu_orders``
 
-    Outputs are written as ``CREATE OR REPLACE TABLE``.
+    Each write replaces the whole table. Partitioned assets are refused.
     Inputs are returned as ``pl.LazyFrame`` — operations are pushed down
     to DuckDB at ``.collect()`` time, enabling DuckLake file pruning.
     """
@@ -529,15 +543,28 @@ class DuckLakeIOManager(IOManager):
         self._conn = conn
 
     def _table_ref(self, asset_key_path: list[str]) -> str:
-        return asset_key_path_to_table_ref(asset_key_path)
+        return _quoted_table_ref(asset_key_path)
 
-    def _ensure_schema(self, schema: str) -> None:
-        """Create the DuckLake schema if it does not already exist.
+    def _ensure_schema(self, asset_key_path: list[str]) -> None:
+        """Create the DuckLake schema of the asset key if it does not already exist."""
+        schema = _DEFAULT_SCHEMA if len(asset_key_path) == 1 else asset_key_path[0]
+        self._conn.execute(f"CREATE SCHEMA IF NOT EXISTS {CATALOG}.{_quote_identifier(schema)}")
 
-        Args:
-            schema: Schema name to create inside the ``ducklake`` catalog.
-        """
-        self._conn.execute(f"CREATE SCHEMA IF NOT EXISTS {CATALOG}.{schema}")
+    def _require_same_owner(self, asset_key_path: list[str], owner: str) -> None:
+        """Raise ``ValueError`` when another asset key wrote the table. A table without an owner passes."""
+        _, schema, table = asset_key_path_to_table_ref(asset_key_path).split(".", 2)
+        rows = self._conn.execute(
+            "SELECT comment FROM duckdb_tables() "
+            "WHERE database_name = ? AND lower(schema_name) = lower(?) AND lower(table_name) = lower(?)",
+            [CATALOG, schema, table],
+        ).fetchall()
+        current = rows[0][0] if rows else None
+        if current and current.startswith(_OWNER_PREFIX) and current != owner:
+            msg = (
+                f"{schema}.{table} belongs to asset {current.removeprefix(_OWNER_PREFIX)}, "
+                f"and asset {owner.removeprefix(_OWNER_PREFIX)} maps to the same table. Rename one of them."
+            )
+            raise ValueError(msg)
 
     def handle_output(self, context: OutputContext, obj: pl.DataFrame | pl.LazyFrame) -> None:
         """Write a Polars DataFrame or LazyFrame to a DuckLake table.
@@ -556,14 +583,32 @@ class DuckLakeIOManager(IOManager):
         Args:
             context: Dagster output context containing the asset key.
             obj: The Polars DataFrame or LazyFrame to persist.
+
+        Raises:
+            NotImplementedError: If the asset is partitioned, because a replace would drop the other partitions.
+            ValueError: If another asset key already wrote the same table.
         """
         path = list(context.asset_key.path)
+        if context.has_asset_partitions:
+            msg = f"{context.asset_key.to_user_string()} is partitioned, and DuckLakeIOManager replaces whole tables"
+            raise NotImplementedError(msg)
         ref = self._table_ref(path)
-        schema = ref.split(".")[1]
-        self._ensure_schema(schema)
+        owner = f"{_OWNER_PREFIX}{context.asset_key.to_user_string()}"
+        self._ensure_schema(path)
         self._conn.register("_data", obj)
-        self._conn.execute(f"CREATE OR REPLACE TABLE {ref} AS SELECT * FROM _data")  # noqa: S608
-        self._conn.unregister("_data")
+        try:
+            self._conn.execute("BEGIN")
+            try:
+                self._require_same_owner(path, owner)
+                self._conn.execute(f"CREATE OR REPLACE TABLE {ref} AS SELECT * FROM _data")  # noqa: S608
+                self._conn.execute(f"COMMENT ON TABLE {ref} IS {_sql_string(owner)}")
+                self._conn.execute("COMMIT")
+            except Exception:
+                with contextlib.suppress(duckdb.Error):  # a failed COMMIT has already ended the transaction
+                    self._conn.execute("ROLLBACK")
+                raise
+        finally:
+            self._conn.unregister("_data")
 
         described = self._conn.sql(f"DESCRIBE {ref}").fetchall()
         row_count = self._conn.sql(f"SELECT COUNT(*) FROM {ref}").fetchall()[0][0]  # noqa: S608

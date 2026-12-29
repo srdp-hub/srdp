@@ -43,30 +43,35 @@ http:
       middlewares:
         - "zitadel-errors"
         - "zitadel-auth"
+        - "no-cookies"
     marimo:
       service: "marimo"
       rule: 'Host(`marimo.{{ env "SRDP_DOMAIN" }}`)'
       middlewares:
         - "zitadel-errors"
         - "zitadel-auth"
+        - "no-cookies"
     streamlit:
       service: "streamlit"
       rule: 'Host(`streamlit.{{ env "SRDP_DOMAIN" }}`)'
       middlewares:
         - "zitadel-errors"
         - "zitadel-auth"
+        - "no-cookies"
     api:
       service: "api"
       rule: 'Host(`api.{{ env "SRDP_DOMAIN" }}`)'
       middlewares:
         - "zitadel-errors"
         - "zitadel-auth-token"
+        - "no-cookies"
     duckdb-ui:
       service: "duckdb-ui"
       rule: 'Host(`duckdb.{{ env "SRDP_DOMAIN" }}`)'
       middlewares:
         - "zitadel-errors"
         - "zitadel-auth"
+        - "no-cookies"
     # DuckDB UI's frontend makes its own background API calls (/localToken,
     # /ddb/run, /ddb/interrupt, /ddb/tokenize, /localEvents, all confirmed by
     # reading its own bundle) that can legitimately return their own 401 from
@@ -83,18 +88,21 @@ http:
       rule: 'Host(`duckdb.{{ env "SRDP_DOMAIN" }}`) && (Path(`/localToken`) || Path(`/localEvents`) || PathPrefix(`/ddb/`))'
       middlewares:
         - "zitadel-auth"
+        - "no-cookies"
     marquez:
       service: "marquez-web"
       rule: 'Host(`marquez.{{ env "SRDP_DOMAIN" }}`)'
       middlewares:
         - "zitadel-errors"
         - "zitadel-auth"
+        - "no-cookies"
     hub:
       service: "hub"
       rule: 'Host(`{{ env "SRDP_DOMAIN" }}`)'
       middlewares:
         - "zitadel-errors"
         - "zitadel-auth"
+        - "no-cookies"
   services:
     zitadel:
       loadBalancer:
@@ -157,6 +165,11 @@ http:
           - "X-Auth-Request-User"
           - "X-Auth-Request-Email"
           - "X-Auth-Request-Access-Token"
+    # Apps receive no cookies.
+    no-cookies:
+      headers:
+        customRequestHeaders:
+          Cookie: ""
     zitadel-errors:
       errors:
         status:

@@ -432,6 +432,8 @@ services:
       dockerfile: projects/cbs-example/streamlit/Dockerfile
     container_name: srdp-streamlit
     environment:
+      # This check needs a cookie, and apps receive none.
+      STREAMLIT_SERVER_ENABLE_XSRF_PROTECTION: "false"
       DUCKLAKE_PG_HOST: postgres
       DUCKLAKE_PG_USER: ducklake_reader
       DUCKLAKE_PG_PASSWORD: "${DUCKLAKE_PG_READER_PASSWORD}"

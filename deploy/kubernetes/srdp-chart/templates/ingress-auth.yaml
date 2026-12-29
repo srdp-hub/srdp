@@ -30,6 +30,18 @@ spec:
       - "X-Auth-Request-Access-Token"
 
 ---
+# Apps receive no cookies.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: no-cookies
+  namespace: {{ .Release.Namespace }}
+spec:
+  headers:
+    customRequestHeaders:
+      Cookie: ""
+
+---
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
@@ -193,7 +205,7 @@ metadata:
   name: marimo-ingress
   namespace: {{ .Release.Namespace }}
   annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-oauth-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-oauth-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
 spec:
   ingressClassName: srdp-traefik
   tls:
@@ -226,7 +238,7 @@ metadata:
   name: streamlit-ingress
   namespace: {{ .Release.Namespace }}
   annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-oauth-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-oauth-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
 spec:
   ingressClassName: srdp-traefik
   tls:
@@ -259,7 +271,7 @@ metadata:
   name: quarto-ingress
   namespace: {{ .Release.Namespace }}
   annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-oauth-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-oauth-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
 spec:
   ingressClassName: srdp-traefik
   tls:
@@ -292,7 +304,7 @@ metadata:
   name: dagster-ingress
   namespace: {{ .Release.Namespace }}
   annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-oauth-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-oauth-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
 spec:
   ingressClassName: srdp-traefik
   tls:
@@ -325,7 +337,7 @@ metadata:
   namespace: {{ .Release.Namespace }}
   annotations:
     # Keep auth protection but avoid 302 error-rewrite behavior on API/websocket requests.
-    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-oauth-auth@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-oauth-auth@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
 spec:
   ingressClassName: srdp-traefik
   tls:
@@ -358,7 +370,7 @@ metadata:
   name: api-ingress
   namespace: {{ .Release.Namespace }}
   annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-oauth-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth-token@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-oauth-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth-token@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
 spec:
   ingressClassName: srdp-traefik
   tls:
@@ -391,7 +403,7 @@ metadata:
   name: duckdb-ui-ingress
   namespace: {{ .Release.Namespace }}
   annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-oauth-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-oauth-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
 spec:
   ingressClassName: srdp-traefik
   tls:
@@ -424,7 +436,7 @@ metadata:
   name: duckdb-ui-internal-ingress
   namespace: {{ .Release.Namespace }}
   annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-oauth-auth@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-oauth-auth@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
 spec:
   ingressClassName: srdp-traefik
   tls:
@@ -471,7 +483,7 @@ metadata:
   name: hub-ingress
   namespace: {{ .Release.Namespace }}
   annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-oauth-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-oauth-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
 spec:
   ingressClassName: srdp-traefik
   tls:
@@ -504,7 +516,7 @@ metadata:
   name: marquez-ingress
   namespace: {{ .Release.Namespace }}
   annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-oauth-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-oauth-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
 spec:
   ingressClassName: srdp-traefik
   tls:

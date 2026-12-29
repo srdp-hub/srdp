@@ -91,6 +91,7 @@ Once materialized:
 - **Hub** (`https://srdp.localhost`): links to all of the above in one place
 
 One login covers all of them (shared SSO cookie domain, `.srdp.localhost`).
+The platform removes all cookies before a request reaches an app, so an app cannot use cookies of its own.
 
 ## Checking the data
 

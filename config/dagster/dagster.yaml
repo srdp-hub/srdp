@@ -32,5 +32,10 @@ run_coordinator:
         value: backfill
         limit: 1
 
+# Frees the queue slot of a lost run. Keep equal to the chart.
+run_monitoring:
+  enabled: true
+  max_runtime_seconds: 21600
+
 telemetry:
   enabled: false

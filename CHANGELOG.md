@@ -21,6 +21,9 @@ On Kubernetes, nobody can sign in until the Job `srdp-zitadel-setup` completes.
 
 - A dbt model can be built more than once. In `0.4.0`, every run of `srdp_etl_job` after the first one failed with `Cascade Drop not supported in DuckLake`.
 - The marimo example shows the age breakdown and the CBS income data again.
+- A partitioned asset that uses the DuckLake IO manager now fails with a clear error. Before, every write replaced the whole table, so only the last partition was kept. Check the tables of partitioned assets that ran on an earlier release.
+- An asset cannot replace the table of another asset any more, such as `raw/eu/orders` and `raw/eu_orders`.
+- A run that lost its worker no longer blocks the queue. Dagster stops every run after 6 hours, and a job that needs more time sets the tag `dagster/max_runtime`, in seconds.
 
 ### Changed
 

@@ -45,7 +45,7 @@ azure = [
 ]
 dbt = [
     "dagster-dbt>=0.29.20",
-    "dbt-duckdb>=1.11.0",
+    "dbt-duckdb>=1.12.0",
 ]
 
 [project.urls]

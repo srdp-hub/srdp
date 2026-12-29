@@ -35,14 +35,19 @@ def _chart_dependencies() -> None:
 
 def render(*values_files: str, set_values: tuple[str, ...] = (), extra_args: tuple[str, ...] = ()) -> list[Manifest]:
     """Render the chart with the given values files (relative to the chart), --set overrides and raw helm args."""
-    args = ["helm", "template", "srdp", str(CHART_DIR), "--namespace", "srdp"]
+    # The schema of the Zitadel subchart needs a download for every render.
+    args = ["helm", "template", "srdp", str(CHART_DIR), "--namespace", "srdp", "--skip-schema-validation"]
     for values_file in values_files:
         args += ["-f", str(CHART_DIR / values_file)]
     for set_value in set_values:
         args += ["--set", set_value]
     args += extra_args
     # Fixed argv, no shell: every argument comes from this test module.
-    result = subprocess.run(args, capture_output=True, text=True, check=True)  # noqa: S603
+    try:
+        result = subprocess.run(args, capture_output=True, text=True, check=True)  # noqa: S603
+    except subprocess.CalledProcessError as error:
+        error.add_note(error.stderr)
+        raise
     return [doc for doc in yaml.safe_load_all(result.stdout) if doc]
 
 
@@ -115,6 +120,15 @@ def test_compose_and_chart_queue_runs_the_same_way(local: list[Manifest]) -> Non
         assert coordinator["class"] == "QueuedRunCoordinator"
         assert coordinator["config"]["max_concurrent_runs"] == 3
         assert coordinator["config"]["tag_concurrency_limits"] == backfills
+
+
+def test_both_targets_have_the_same_run_limit(local: list[Manifest]) -> None:
+    """A run that died with its worker frees its queue slot at this limit."""
+    instance = yaml.safe_load(find(local, "ConfigMap", "srdp-dagster-instance")["data"]["dagster.yaml"])
+    compose = yaml.safe_load((REPO_ROOT / "config" / "dagster" / "dagster.yaml").read_text())
+    for monitoring in (instance["run_monitoring"], compose["run_monitoring"]):
+        assert monitoring["enabled"] is True
+        assert monitoring["max_runtime_seconds"] == 21600
 
 
 @pytest.mark.parametrize(
@@ -1274,3 +1288,28 @@ def test_gated_hosts_match_compose(local: list[Manifest]) -> None:
 
     chart_hosts = {rule["host"] for rule in ingress["spec"]["rules"]}
     assert chart_hosts == set(compose_gated_hosts(routes, "srdp.localhost"))
+
+
+def test_no_app_receives_the_login_cookie(local: list[Manifest]) -> None:
+    """The last middleware of every route with a login check removes all cookies, on both targets."""
+    routes = yaml.safe_load((REPO_ROOT / "config" / "traefik" / "dynamic" / "srdp.yml").read_text())["http"]
+    compose = [r["middlewares"] for r in routes["routers"].values() if "middlewares" in r]
+    key = "traefik.ingress.kubernetes.io/router.middlewares"
+    chart = [m["metadata"]["annotations"][key] for m in local if key in (m["metadata"].get("annotations") or {})]
+    checked = [names for names in chart if "oauth-auth" in names]
+    assert compose
+    assert checked
+    assert all(names[-1] == "no-cookies" for names in compose)
+    assert all(names.endswith("-no-cookies@kubernetescrd") for names in checked)
+    removed = {"headers": {"customRequestHeaders": {"Cookie": ""}}}
+    assert routes["middlewares"]["no-cookies"] == removed
+    assert find(local, "Middleware", "no-cookies")["spec"] == removed
+
+
+def test_streamlit_uploads_need_no_cookie(local: list[Manifest]) -> None:
+    """Streamlit's own cookie check is off on both targets, because the edge removes every cookie."""
+    name = "STREAMLIT_SERVER_ENABLE_XSRF_PROTECTION"
+    compose = yaml.safe_load((REPO_ROOT / "deploy" / "docker" / "docker-compose.yml").read_text())["services"]
+    assert compose["streamlit"]["environment"][name] == "false"
+    container = find(local, "Deployment", "streamlit")["spec"]["template"]["spec"]["containers"][0]
+    assert {"name": name, "value": "false"} in container["env"]
