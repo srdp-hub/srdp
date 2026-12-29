@@ -45,7 +45,7 @@ def _superuser_password(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _settings(*targets: DatabaseTarget, manage: bool = True) -> SetupSettings:
-    return SetupSettings(  # ty: ignore[missing-argument]
+    return SetupSettings(
         databases=list(targets),
         manage_databases=manage,
         passwords={"ducklake_writer": SecretStr("writer-pw"), "ducklake_reader": SecretStr("reader-pw")},

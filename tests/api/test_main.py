@@ -41,7 +41,7 @@ def _get_all(requests: list[tuple[str, dict]]) -> list[httpx.Response]:
 
     FastAPI runs each sync handler on a worker thread, so the handlers run in parallel.
     """
-    responses: list[httpx.Response] = [None] * len(requests)
+    responses: dict[int, httpx.Response] = {}
 
     async def run() -> None:
         transport = httpx.ASGITransport(app=main.app, raise_app_exceptions=False)
@@ -55,7 +55,7 @@ def _get_all(requests: list[tuple[str, dict]]) -> list[httpx.Response]:
                     tg.start_soon(get, i, path, params)
 
     anyio.run(run)
-    return responses
+    return [responses[i] for i in range(len(requests))]
 
 
 def _cases() -> list[tuple[str, dict, dict]]:

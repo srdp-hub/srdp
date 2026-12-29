@@ -29,6 +29,7 @@ def render_project(
     tmp_path: Path, env: dict[str, str], *profiles: str, files: tuple[Path, ...] = (COMPOSE_FILE,)
 ) -> dict[str, Any]:
     """Return the whole resolved Compose project of these files for an .env with these variables."""
+    assert DOCKER is not None
     env_file = tmp_path / ".env"
     env_file.write_text("".join(f"{key}={value}\n" for key, value in {"SRDP_DOMAIN": DOMAIN, **env}.items()))
     args = [DOCKER, "compose", *(arg for file in files for arg in ("-f", str(file))), "--env-file", str(env_file)]

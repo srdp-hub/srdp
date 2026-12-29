@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import cast
 
 import duckdb
 import pytest
@@ -32,8 +33,12 @@ def _settings(**overrides) -> DuckLakeSettings:
     return DuckLakeSettings(_env_file=None, pg_password="pw", **overrides)  # noqa: S106  # throwaway test value
 
 
-def _s3_backend(**overrides) -> S3StorageBackend:
-    return S3StorageBackend(S3StorageSettings(_env_file=None, **{**S3, **overrides}))
+def _s3_settings(**overrides: str) -> S3StorageSettings:
+    return S3StorageSettings.model_validate({**S3, **overrides})
+
+
+def _s3_backend(**overrides: str) -> S3StorageBackend:
+    return S3StorageBackend(_s3_settings(**overrides))
 
 
 def _invalid_fields(exc: pytest.ExceptionInfo[ValidationError]) -> set[str]:
@@ -83,7 +88,7 @@ def test_an_empty_storage_backend_in_the_environment_means_local(monkeypatch, tm
 def test_s3_treats_a_blank_setting_as_missing(field, value):
     """Compose's ``${VAR:-}`` passes an empty string; DuckDB would read it as "use the AWS default"."""
     with pytest.raises(ValidationError) as exc:
-        S3StorageSettings(_env_file=None, **{**S3, field: value})
+        _s3_settings(**{field: value})
 
     assert _invalid_fields(exc) == {field}
 
@@ -110,7 +115,7 @@ def test_s3_falls_back_to_the_default_for_an_empty_optional_setting_in_the_envir
 
 def test_s3_secret_is_stripped_like_the_key_id():
     """A pasted ``.env`` line can carry a trailing space or newline, which S3 would reject as a bad signature."""
-    settings = S3StorageSettings(_env_file=None, **{**S3, "key_id": " SCWREADER ", "secret": " reader-secret\n"})
+    settings = _s3_settings(key_id=" SCWREADER ", secret=" reader-secret\n")  # noqa: S106  # throwaway test value
 
     assert settings.key_id == "SCWREADER"
     assert settings.secret.get_secret_value() == "reader-secret"
@@ -118,7 +123,7 @@ def test_s3_secret_is_stripped_like_the_key_id():
 
 def test_s3_endpoint_with_a_scheme_is_refused():
     with pytest.raises(ValidationError, match="DUCKLAKE_S3_USE_SSL") as exc:
-        S3StorageSettings(_env_file=None, **{**S3, "endpoint": "https://s3.nl-ams.scw.cloud"})
+        _s3_settings(endpoint="https://s3.nl-ams.scw.cloud")
 
     assert _invalid_fields(exc) == {"endpoint"}
 
@@ -178,6 +183,10 @@ class _ScriptedConnection:
                 raise self._errors.pop(0)
 
 
+def _attach(conn: _ScriptedConnection) -> None:
+    _attach_with_retry(cast("duckdb.DuckDBPyConnection", conn), "ATTACH 'ducklake:...' AS ducklake")
+
+
 def _init_race_error() -> duckdb.Error:
     """The error a real race raises: Postgres refuses the second CREATE TABLE of the catalog's metadata."""
     return duckdb.Error(
@@ -196,7 +205,7 @@ def sleeps(monkeypatch) -> list[float]:
 def test_an_attach_that_loses_the_catalog_setup_race_is_retried(sleeps):
     conn = _ScriptedConnection(_init_race_error())
 
-    _attach_with_retry(conn, "ATTACH 'ducklake:...' AS ducklake")
+    _attach(conn)
 
     assert conn.attaches == 2
     assert sleeps == [1]
@@ -206,7 +215,7 @@ def test_the_attach_retry_gives_up_after_three_attempts(sleeps):
     conn = _ScriptedConnection(_init_race_error(), _init_race_error(), _init_race_error())
 
     with pytest.raises(duckdb.Error, match="already exists"):
-        _attach_with_retry(conn, "ATTACH 'ducklake:...' AS ducklake")
+        _attach(conn)
 
     assert conn.attaches == 3
     assert sleeps == [1, 1]
@@ -216,7 +225,7 @@ def test_any_other_attach_error_fails_at_once(sleeps):
     conn = _ScriptedConnection(duckdb.IOException("could not connect to server"))
 
     with pytest.raises(duckdb.IOException):
-        _attach_with_retry(conn, "ATTACH 'ducklake:...' AS ducklake")
+        _attach(conn)
 
     assert conn.attaches == 1
     assert sleeps == []
@@ -252,11 +261,15 @@ class _RecordingConnection:
         self.closed = True
 
 
+def _load_ducklake(conn: _RecordingConnection) -> None:
+    load_extension(cast("duckdb.DuckDBPyConnection", conn), "ducklake")
+
+
 def test_extension_installs_before_load() -> None:
     """A connection that may download extensions (local development) runs INSTALL first."""
     conn = _RecordingConnection(autoinstall=True)
 
-    load_extension(conn, "ducklake")
+    _load_ducklake(conn)
 
     assert conn.statements[-2:] == ["INSTALL ducklake", "LOAD ducklake"]
 
@@ -265,7 +278,7 @@ def test_extension_only_loads_offline() -> None:
     """With the extension directory set, nothing is downloaded at start."""
     conn = _RecordingConnection(autoinstall=False)
 
-    load_extension(conn, "ducklake")
+    _load_ducklake(conn)
 
     assert conn.statements[-1] == "LOAD ducklake"
     assert "INSTALL ducklake" not in conn.statements
@@ -357,7 +370,8 @@ def test_password_is_quoted_for_libpq() -> None:
 
 def test_attach_error_masks_the_password(sleeps: list[float]) -> None:
     """DuckDB repeats the connection string in a failed attach, so the password is masked."""
-    conn = _ScriptedConnection(duckdb.IOException("Unable to connect at \"user='u' password='Top\\'Secret'\""))
+    error = duckdb.IOException("Unable to connect at \"user='u' password='Top\\'Secret'\"")
+    conn = cast("duckdb.DuckDBPyConnection", _ScriptedConnection(error))
 
     with pytest.raises(duckdb.IOException) as raised:
         _attach_with_retry(conn, "ATTACH 'ducklake:...' AS ducklake", secret="Top'Secret")  # noqa: S106  # throwaway test value
