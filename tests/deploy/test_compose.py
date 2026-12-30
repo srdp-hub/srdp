@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 COMPOSE_FILE = REPO_ROOT / "deploy" / "docker" / "docker-compose.yml"
@@ -156,6 +157,17 @@ def test_built_images_follow_the_version(tmp_path: Path) -> None:
 
     assert built
     assert all(services[name]["image"].endswith(":9.9.9") for name in built)
+
+
+def test_dagster_webserver_reads_the_step_logs(tmp_path: Path) -> None:
+    """The webserver mounts the volume dagster-code writes step logs to, read-only, where dagster.yaml looks."""
+    dagster = yaml.safe_load((REPO_ROOT / "config" / "dagster" / "dagster.yaml").read_text())
+    base_dir = dagster["compute_logs"]["config"]["base_dir"]
+    services = render(tmp_path, {})
+    [writer] = [mount for mount in services["dagster-code"]["volumes"] if mount["target"] == base_dir]
+    readers = [mount for mount in services["dagster-webserver"].get("volumes", []) if mount["target"] == base_dir]
+
+    assert [(mount["source"], mount.get("read_only")) for mount in readers] == [(writer["source"], True)]
 
 
 @pytest.mark.parametrize(("env", "user"), [({"SRDP_UID": "1234", "SRDP_GID": "5678"}, "1234:5678"), ({}, "1000:1000")])
