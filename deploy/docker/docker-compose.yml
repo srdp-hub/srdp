@@ -307,6 +307,8 @@ services:
     networks:
       - app
       - db
+    volumes:
+      - dagster-compute-logs:/app/compute_logs:ro
     depends_on:
       postgres:
         condition: service_healthy
