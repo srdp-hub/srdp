@@ -107,10 +107,10 @@ A finding belongs to the SRDP core when the resource or a related object meets o
 
 Every other finding belongs to the operator of the cluster.
 
-## Baseline of 2026-12-15
+## Baseline of 2026-12-31
 
-The baseline uses the chart of commit `246c751`.
-The live scan ran on a fresh install on kind v0.33.0 with Kubernetes v1.37.0.
+The baseline uses the chart of commit `5be2852`, which contains release `0.4.1`.
+The live scan ran on kind v0.33.0 with Kubernetes v1.37.0, after an upgrade from `0.4.0-rc.1`.
 No CIS benchmark covers Kubernetes 1.37 yet, so kubescape runs the newest benchmark that it ships.
 
 | Check | Controls passed | Controls failed | Controls skipped |
@@ -121,6 +121,8 @@ No CIS benchmark covers Kubernetes 1.37 yet, so kubescape runs the newest benchm
 The rendered chart has no Namespace object, so the chart check passes the Pod Security controls (5.2) and the NetworkPolicy control (5.3.2) without a real test.
 The live scan checks the `srdp` namespace itself, and it also sees the RBAC defaults that kubeadm creates.
 kubescape skips a control when it needs host data or a manual review.
+The live scan also counts the Job of each Dagster run that still exists, so its number of workloads can change between scans.
+This baseline has no such Jobs.
 
 ## Findings That the SRDP Core Owns
 
@@ -128,7 +130,7 @@ kubescape skips a control when it needs host data or a manual review.
 |:---|:---|:---|:---|:---|
 | Pod Security Admission | 5.2.1, 5.2.2, 5.2.6 to 5.2.12 | The `srdp` namespace | Live scan only | A follow-up issue adds the labels. The namespace has no `pod-security.kubernetes.io` labels, so no admission control enforces a Pod Security profile. The chart does not create the namespace, so the issue also decides who sets the labels. |
 | Service account tokens | 5.1.5, 5.1.6 | 20 workloads and the `default` service account | Accepted | A follow-up issue turns off the token where a workload does not need it. Apps such as `api`, `hub` and `streamlit` never call the Kubernetes API. Dagster and Traefik need their tokens. |
-| Secrets as environment variables | 5.4.1 | 14 workloads in the chart, 16 in the live scan | Accepted | Issue #165 delivers the secrets as files. |
+| Secrets as environment variables | 5.4.1 | 14 workloads | Accepted | Issue #165 delivers the secrets as files. |
 | Traefik access to Secrets | 5.1.2 | The `srdp-traefik-srdp` ClusterRole | Accepted | A follow-up issue limits the ClusterRole to the `srdp` namespace. Traefik can read Secrets in every namespace now. |
 | Security context settings | 5.6.3 | 22 workloads | Accepted | A follow-up issue reviews which settings apply. kubescape fails a workload when any of 15 settings is unset, such as `seLinuxOptions` or `supplementalGroups`. CIS marks 5.6.3 as a manual check. |
 | Namespace boundaries | 5.6.1 | The `srdp` namespace | Live scan only | No action is necessary. kubescape lists every namespace for a manual review. SRDP keeps a deployment in its own namespace by design. |
