@@ -55,6 +55,8 @@ Procedure:
 2. Read the findings in the output.
 
 The results are in `cis-results/chart/`.
+The check rejects a different framework or a report without Section 5 resource evaluations.
+It compares the passed and failed resource counts for each control with the individual results.
 
 ### Accept a Finding
 
@@ -63,18 +65,21 @@ The chart check fails on each failed control that `deploy/kubernetes/cis-accepte
 Procedure:
 
 1. Fix the finding in the chart if you can.
-2. If you cannot fix it now, add the control and the resource to the file.
+2. If you cannot fix it now, copy the control ID and the full resource key from the output.
 3. Write a reason that names the issue that fixes the finding.
 4. Set an expiry date that is at most three months ahead.
 
 ```toml
 [[accepted]]
 control = "CIS-5.1.2"
-resources = ["ServiceAccount/srdp-traefik"]
-reason = "Traefik reads Secrets through a ClusterRole that covers every namespace."
+resources = ["ServiceAccount/srdp/srdp-traefik via ClusterRole/srdp-traefik-srdp + ClusterRoleBinding/srdp-traefik-srdp"]
+reason = "A follow-up of #202 limits Traefik access to Secrets in the srdp namespace."
 expires = 2027-03-15
 ```
 
+The key includes the release namespace when a namespaced manifest omits it.
+For RBAC findings, the key also includes the role and binding.
+The chart check ignores inline exceptions in manifests.
 From its expiry date on, the entry accepts nothing, and the check fails again.
 
 ### Run the Live Scan
@@ -82,6 +87,7 @@ From its expiry date on, the entry accepts nothing, and the check fails again.
 Prerequisites:
 
 - Docker runs on your machine, as [Prerequisites](01-prerequisites.md) describes.
+- [jq](https://jqlang.org/download/) is available.
 - The kind stack is deployed with `just local-deploy`.
 
 Procedure:
@@ -89,14 +95,21 @@ Procedure:
 1. Run `just cis-bench`.
 2. Open `summary.md` in the newest folder in `cis-results/`.
 
-The command stops before it changes anything when the `srdp` release is not deployed.
-The command does not fail on findings.
-It fails only when kubescape cannot run.
+The command requires the Helm release status `deployed` before it creates files or grants access.
+Findings do not fail the live scan.
+The command reports errors if the scan fails or the results are inconsistent.
+
+The recipe creates a temporary service account and grants it permission to list selected resources in the SRDP namespace.
+It can also list namespaces, cluster roles, cluster role bindings and admission webhook configurations.
+The scanner cannot read Secret objects.
+It receives a ten-minute token through standard input.
+The recipe deletes the account and grants on exit, including when the scan fails.
+kubescape can warn about denied access to nodes, host data and optional security exceptions.
 
 The results folder holds `kubescape.json`, `versions.txt` and `summary.md`.
 Git ignores the folder.
-kubescape replaces Secret values with a mask, but its output still names every Secret, so keep the folder on your machine.
-The kubeconfig reaches the container through standard input and is never written to the host.
+Workload manifests can contain Secret references, so keep the folder on your machine.
+Only the scanner container stores its temporary kubeconfig in memory.
 
 The summary gives each finding an owner.
 A finding belongs to the SRDP core when the resource or a related object meets one of these conditions.

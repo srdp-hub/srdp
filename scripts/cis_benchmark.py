@@ -15,13 +15,16 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 logger = logging.getLogger(__name__)
 
 KUBESCAPE_FILE = "kubescape.json"
 SUMMARY_FILE = "summary.md"
 SECTION_PREFIX = "CIS-5."
+EXPECTED_FRAMEWORK = "cis-v1.12.0"
+DEFAULT_NAMESPACE = "srdp"
+CLUSTER_KINDS = frozenset({"Namespace", "ClusterRole", "ClusterRoleBinding", "User", "Group", "Node"})
 SRDP_RELEASE = "srdp"
 HELM_RELEASE_ANNOTATION = "meta.helm.sh/release-name"
 
@@ -80,10 +83,16 @@ class KubernetesObject(BaseModel):
         """The namespace, from the metadata or from the top level of an RBAC subject."""
         return self.metadata.namespace or self.namespace
 
-    @property
-    def key(self) -> str:
-        """The resource as `Kind/name`, the form of the accepted findings file."""
-        return f"{self.kind}/{self.object_name}"
+    def key(self, namespace: str) -> str:
+        """Identify the object and its RBAC grants, using the release namespace for implicit namespaces."""
+        if not self.object_name:
+            msg = f"Missing resource name for {self.kind}"
+            raise ValueError(msg)
+        scope = "" if self.kind in CLUSTER_KINDS else f"{self.object_namespace or namespace}/"
+        key = f"{self.kind}/{scope}{self.object_name}"
+        if self.related_objects:
+            key += " via " + " + ".join(sorted(obj.key(namespace) for obj in self.related_objects))
+        return key
 
 
 class KubescapeFramework(BaseModel):
@@ -92,11 +101,19 @@ class KubescapeFramework(BaseModel):
     name: str
 
 
+class ResourceCounters(BaseModel):
+    """The number of evaluated resources per control."""
+
+    passed: int = Field(alias="passedResources", ge=0)
+    failed: int = Field(alias="failedResources", ge=0)
+
+
 class KubescapeSummaryControl(BaseModel):
     """The overall status of one control."""
 
     name: str
     status: KubescapeStatus
+    counts: ResourceCounters = Field(alias="ResourceCounters")
 
 
 class KubescapeSummary(BaseModel):
@@ -115,6 +132,7 @@ class KubescapeResultStatus(BaseModel):
 class KubescapeResultControl(BaseModel):
     """One control evaluated for one resource."""
 
+    control_id: str = Field(alias="controlID")
     name: str
     status: KubescapeResultStatus
 
@@ -135,6 +153,8 @@ class KubescapeResource(BaseModel):
 
 class KubescapeReport(BaseModel):
     """The JSON that `kubescape scan --format json` prints."""
+
+    model_config = ConfigDict(hide_input_in_errors=True)
 
     summary: KubescapeSummary = Field(alias="summaryDetails")
     results: list[KubescapeResult]
@@ -167,9 +187,9 @@ class Failure(BaseModel):
     control: str
     resource: KubernetesObject
 
-    def to_finding(self) -> Finding:
+    def to_finding(self, namespace: str) -> Finding:
         """Return the failure with the CIS ID of its control and the key of its resource."""
-        return Finding(control=self.control.split(" ", 1)[0], resource=self.resource.key)
+        return Finding(control=self.control.split(" ", 1)[0], resource=self.resource.key(namespace))
 
 
 class AcceptedFinding(BaseModel):
@@ -342,13 +362,16 @@ def group_failures_by_owner(report: KubescapeReport, namespace: str) -> dict[Own
     return {owner: dict(controls) for owner, controls in failed.items()}
 
 
-def find_unaccepted_findings(report: KubescapeReport, accepted: list[AcceptedFinding], today: date) -> list[Finding]:
+def find_unaccepted_findings(
+    report: KubescapeReport, accepted: list[AcceptedFinding], today: date, namespace: str = DEFAULT_NAMESPACE
+) -> list[Finding]:
     """List the failures that no unexpired accepted finding covers.
 
     Args:
         report: The parsed kubescape report of the chart.
         accepted: The accepted findings.
         today: The date of the check. An entry accepts nothing from its expiry date on.
+        namespace: The release namespace for objects that omit it.
 
     Returns:
         Each uncovered failure, in CIS order.
@@ -359,7 +382,7 @@ def find_unaccepted_findings(report: KubescapeReport, accepted: list[AcceptedFin
         if entry.expires > today
         for resource in entry.resources
     }
-    found = {failure.to_finding() for failure in list_failures(report)} - covered
+    found = {failure.to_finding(namespace) for failure in list_failures(report)} - covered
     return sorted(found, key=lambda finding: (parse_cis_numbers(finding.control), finding.resource))
 
 
@@ -406,6 +429,38 @@ def log_counts(counts: ControlCounts) -> None:
     )
 
 
+def validate_scan(report: KubescapeReport) -> None:
+    """Reject the wrong framework, missing evaluations and inconsistent Section 5 results."""
+    frameworks = [framework.name for framework in report.summary.frameworks]
+    if frameworks != [EXPECTED_FRAMEWORK]:
+        msg = f"Expected {EXPECTED_FRAMEWORK}, got {frameworks}"
+        raise ValueError(msg)
+
+    controls = {key: value for key, value in report.summary.controls.items() if is_section_5(value.name)}
+    evaluations: Counter[tuple[str, str]] = Counter()
+    for result in report.results:
+        for control in result.controls:
+            if not is_section_5(control.name):
+                continue
+            summary = controls.get(control.control_id)
+            if not summary or summary.name != control.name:
+                msg = f"Missing or inconsistent summary for {control.name}"
+                raise ValueError(msg)
+            if control.status.status != "skipped":
+                evaluations[control.control_id, control.status.status] += 1
+
+    if not evaluations:
+        msg = "No CIS Section 5 resource evaluations"
+        raise ValueError(msg)
+    for key, summary in controls.items():
+        passed, failed = evaluations[key, "passed"], evaluations[key, "failed"]
+        counts_match = (passed, failed) == (summary.counts.passed, summary.counts.failed)
+        status_matches = (summary.status == "failed") == bool(failed)
+        if not counts_match or not status_matches:
+            msg = f"Inconsistent resource results for {summary.name}: {passed} passed, {failed} failed"
+            raise ValueError(msg)
+
+
 def summarize(results: Path, namespace: str) -> None:
     """Write `summary.md` in a results folder of `just cis-bench`.
 
@@ -414,26 +469,33 @@ def summarize(results: Path, namespace: str) -> None:
         namespace: The namespace of the SRDP deployment.
     """
     report = parse_kubescape((results / KUBESCAPE_FILE).read_text())
+    validate_scan(report)
     counts = count_kubescape(report)
     (results / SUMMARY_FILE).write_text(render_summary(report, counts, namespace))
     log_counts(counts)
     logger.info("Summary written to %s", results / SUMMARY_FILE)
 
 
-def check(report_file: Path, accepted_file: Path) -> int:
+def check(report_file: Path, accepted_file: Path, namespace: str = DEFAULT_NAMESPACE) -> int:
     """Check a chart scan against the accepted findings file.
 
     Args:
         report_file: The kubescape JSON of the chart scan.
         accepted_file: The accepted findings file.
+        namespace: The release namespace.
 
     Returns:
         0 when every failure is accepted, 1 otherwise.
     """
-    report = parse_kubescape(report_file.read_text())
+    try:
+        report = parse_kubescape(report_file.read_text())
+        validate_scan(report)
+    except ValueError:
+        logger.exception("Invalid kubescape scan")
+        return 1
     log_counts(count_kubescape(report))
     today = datetime.now(UTC).date()
-    unaccepted = find_unaccepted_findings(report, parse_accepted(accepted_file.read_text()), today)
+    unaccepted = find_unaccepted_findings(report, parse_accepted(accepted_file.read_text()), today, namespace)
     for finding in unaccepted:
         logger.error("Not accepted: %s", finding)
     if unaccepted:
@@ -462,11 +524,12 @@ def main() -> int:
     check_parser = commands.add_parser("check", help="check a chart scan against the accepted findings")
     check_parser.add_argument("report", type=Path, help="the kubescape JSON of the chart scan")
     check_parser.add_argument("accepted", type=Path, help="the accepted findings file")
+    check_parser.add_argument("--namespace", default=DEFAULT_NAMESPACE, help="the Helm release namespace")
     args = parser.parse_args()
     if args.command == "summary":
         summarize(args.results, args.namespace)
         return 0
-    return check(args.report, args.accepted)
+    return check(args.report, args.accepted, args.namespace)
 
 
 if __name__ == "__main__":

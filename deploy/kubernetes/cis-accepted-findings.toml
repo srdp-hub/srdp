@@ -6,33 +6,33 @@
 
 [[accepted]]
 control = "CIS-5.1.2"
-resources = ["ServiceAccount/srdp-traefik"]
+resources = ["ServiceAccount/srdp/srdp-traefik via ClusterRole/srdp-traefik-srdp + ClusterRoleBinding/srdp-traefik-srdp"]
 reason = "Traefik reads Secrets through a ClusterRole that covers every namespace. A follow-up of #202 limits it to the srdp namespace."
 expires = 2027-03-15
 
 [[accepted]]
 control = "CIS-5.1.6"
 resources = [
-  "CronJob/db-postgresql-pgdumpall",
-  "Deployment/api",
-  "Deployment/duckdb-ui",
-  "Deployment/hub",
-  "Deployment/marimo",
-  "Deployment/marquez",
-  "Deployment/marquez-web",
-  "Deployment/srdp-dagster-daemon",
-  "Deployment/srdp-dagster-user-deployments-cbs-example",
-  "Deployment/srdp-dagster-webserver",
-  "Deployment/srdp-dagster-webserver-read-only",
-  "Deployment/srdp-oauth2-proxy",
-  "Deployment/srdp-traefik",
-  "Deployment/srdp-zitadel",
-  "Deployment/srdp-zitadel-login",
-  "Deployment/streamlit",
-  "Job/create-certs",
-  "Job/srdp-zitadel-cleanup",
-  "Job/srdp-zitadel-init",
-  "Job/srdp-zitadel-setup",
+  "CronJob/srdp/db-postgresql-pgdumpall",
+  "Deployment/srdp/api",
+  "Deployment/srdp/duckdb-ui",
+  "Deployment/srdp/hub",
+  "Deployment/srdp/marimo",
+  "Deployment/srdp/marquez",
+  "Deployment/srdp/marquez-web",
+  "Deployment/srdp/srdp-dagster-daemon",
+  "Deployment/srdp/srdp-dagster-user-deployments-cbs-example",
+  "Deployment/srdp/srdp-dagster-webserver",
+  "Deployment/srdp/srdp-dagster-webserver-read-only",
+  "Deployment/srdp/srdp-oauth2-proxy",
+  "Deployment/srdp/srdp-traefik",
+  "Deployment/srdp/srdp-zitadel",
+  "Deployment/srdp/srdp-zitadel-login",
+  "Deployment/srdp/streamlit",
+  "Job/srdp/create-certs",
+  "Job/srdp/srdp-zitadel-cleanup",
+  "Job/srdp/srdp-zitadel-init",
+  "Job/srdp/srdp-zitadel-setup",
 ]
 reason = "These workloads mount a service account token by default, and most never call the Kubernetes API. A follow-up of #202 turns the token off where a workload does not need it."
 expires = 2027-03-15
@@ -40,20 +40,20 @@ expires = 2027-03-15
 [[accepted]]
 control = "CIS-5.4.1"
 resources = [
-  "Deployment/api",
-  "Deployment/duckdb-ui",
-  "Deployment/marimo",
-  "Deployment/marquez",
-  "Deployment/srdp-dagster-daemon",
-  "Deployment/srdp-dagster-user-deployments-cbs-example",
-  "Deployment/srdp-dagster-webserver",
-  "Deployment/srdp-dagster-webserver-read-only",
-  "Deployment/srdp-oauth2-proxy",
-  "Deployment/srdp-zitadel",
-  "Deployment/streamlit",
-  "Job/srdp-setup",
-  "Job/srdp-zitadel-init",
-  "Job/srdp-zitadel-setup",
+  "Deployment/srdp/api",
+  "Deployment/srdp/duckdb-ui",
+  "Deployment/srdp/marimo",
+  "Deployment/srdp/marquez",
+  "Deployment/srdp/srdp-dagster-daemon",
+  "Deployment/srdp/srdp-dagster-user-deployments-cbs-example",
+  "Deployment/srdp/srdp-dagster-webserver",
+  "Deployment/srdp/srdp-dagster-webserver-read-only",
+  "Deployment/srdp/srdp-oauth2-proxy",
+  "Deployment/srdp/srdp-zitadel",
+  "Deployment/srdp/streamlit",
+  "Job/srdp/srdp-setup",
+  "Job/srdp/srdp-zitadel-init",
+  "Job/srdp/srdp-zitadel-setup",
 ]
 reason = "These workloads read credentials from Secrets as environment variables. Issue #165 delivers the secrets as files."
 expires = 2027-03-15
@@ -61,28 +61,28 @@ expires = 2027-03-15
 [[accepted]]
 control = "CIS-5.6.3"
 resources = [
-  "CronJob/db-postgresql-pgdumpall",
-  "Deployment/api",
-  "Deployment/duckdb-ui",
-  "Deployment/hub",
-  "Deployment/marimo",
-  "Deployment/marquez",
-  "Deployment/marquez-web",
-  "Deployment/srdp-dagster-daemon",
-  "Deployment/srdp-dagster-user-deployments-cbs-example",
-  "Deployment/srdp-dagster-webserver",
-  "Deployment/srdp-dagster-webserver-read-only",
-  "Deployment/srdp-oauth2-proxy",
-  "Deployment/srdp-traefik",
-  "Deployment/srdp-zitadel",
-  "Deployment/srdp-zitadel-login",
-  "Deployment/streamlit",
-  "Job/create-certs",
-  "Job/srdp-setup",
-  "Job/srdp-zitadel-cleanup",
-  "Job/srdp-zitadel-init",
-  "Job/srdp-zitadel-setup",
-  "StatefulSet/db-postgresql",
+  "CronJob/srdp/db-postgresql-pgdumpall",
+  "Deployment/srdp/api",
+  "Deployment/srdp/duckdb-ui",
+  "Deployment/srdp/hub",
+  "Deployment/srdp/marimo",
+  "Deployment/srdp/marquez",
+  "Deployment/srdp/marquez-web",
+  "Deployment/srdp/srdp-dagster-daemon",
+  "Deployment/srdp/srdp-dagster-user-deployments-cbs-example",
+  "Deployment/srdp/srdp-dagster-webserver",
+  "Deployment/srdp/srdp-dagster-webserver-read-only",
+  "Deployment/srdp/srdp-oauth2-proxy",
+  "Deployment/srdp/srdp-traefik",
+  "Deployment/srdp/srdp-zitadel",
+  "Deployment/srdp/srdp-zitadel-login",
+  "Deployment/srdp/streamlit",
+  "Job/srdp/create-certs",
+  "Job/srdp/srdp-setup",
+  "Job/srdp/srdp-zitadel-cleanup",
+  "Job/srdp/srdp-zitadel-init",
+  "Job/srdp/srdp-zitadel-setup",
+  "StatefulSet/srdp/db-postgresql",
 ]
 reason = "kubescape fails a pod when any of 15 security context fields is unset, such as seLinuxOptions. CIS marks 5.6.3 as a manual check, and a follow-up of #202 reviews which fields apply."
 expires = 2027-03-15

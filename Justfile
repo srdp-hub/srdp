@@ -172,24 +172,23 @@ cis-chart:
 	helm template srdp deploy/kubernetes/srdp-chart --namespace '{{namespace}}' > "$out/srdp.yaml"
 	# The chart reaches the container through stdin.
 	{{kubescape_run}} --network none '{{kubescape_image}}' \
-		-c 'mkdir /tmp/scan && cd /tmp/scan && cat > srdp.yaml && exec kubescape scan framework "$1" srdp.yaml --use-artifacts-from /home/nonroot/.kubescape --keep-local --format json --logger warning' \
+		-c 'mkdir /tmp/scan && cd /tmp/scan && cat > srdp.yaml && exec kubescape scan framework "$1" srdp.yaml --honor-inline-exceptions=false --use-artifacts-from /home/nonroot/.kubescape --keep-local --format json --logger warning' \
 		kubescape '{{kubescape_framework}}' < "$out/srdp.yaml" > "$out/kubescape.json"
-	uv run python scripts/cis_benchmark.py check "$out/kubescape.json" '{{cis_accepted}}'
+	uv run python scripts/cis_benchmark.py check "$out/kubescape.json" '{{cis_accepted}}' --namespace '{{namespace}}'
 
 # Scan the deployed kind stack for CIS Section 5 and write the results to cis-results/ (report only)
 cis-bench:
 	#!/usr/bin/env bash
 	set -euo pipefail
-	if ! helm status srdp --kube-context kind-srdp --namespace '{{namespace}}' >/dev/null 2>&1; then
+	if ! helm status srdp --kube-context kind-srdp --namespace '{{namespace}}' -o json | jq -e '.info.status == "deployed"' >/dev/null; then
 		echo "The srdp release is not deployed in kind. Run 'just local-deploy' first." >&2
 		exit 1
 	fi
 	out="cis-results/$(date -u +%Y%m%dT%H%M%SZ)"
 	mkdir -p "$out"
 	# The kubeconfig reaches the container through stdin and lives only in its /tmp.
-	# kubescape redacts Secret values in its output and reports nothing to a backend.
-	kind get kubeconfig --internal --name srdp | {{kubescape_run}} --network kind '{{kubescape_image}}' \
-		-c 'umask 077 && cat > /tmp/kubeconfig && exec kubescape scan framework "$1" --kubeconfig /tmp/kubeconfig --include-namespaces "$2" --use-artifacts-from /home/nonroot/.kubescape --keep-local --format json --logger warning' \
+	bash scripts/cis_scan.sh '{{namespace}}' {{kubescape_run}} --network kind '{{kubescape_image}}' \
+		-c 'umask 077 && cat > /tmp/kubeconfig && exec kubescape scan framework "$1" --kubeconfig /tmp/kubeconfig --include-namespaces "$2" --exclude-kinds Secret --use-artifacts-from /home/nonroot/.kubescape --keep-local --format json --logger warning' \
 		kubescape '{{kubescape_framework}}' '{{namespace}}' > "$out/kubescape.json"
 	{
 		echo "git: $(git describe --always --dirty)"
