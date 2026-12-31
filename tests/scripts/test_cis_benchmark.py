@@ -192,7 +192,39 @@ def test_acceptance_needs_a_reason() -> None:
         cis_benchmark.parse_accepted(_accepted("2027-03-15", reason=""))
 
 
-def test_other_namespace_needs_its_own_acceptance():
+def _forbidden(resource: str) -> str:
+    """A kubescape log line about a resource type that the scanner may not list."""
+    return json.dumps({"level": "warn", "error": f'{resource} is forbidden: User "scanner" cannot list resource'})
+
+
+@pytest.fixture
+def live_scan(tmp_path: Path) -> Path:
+    """A results folder with a valid live scan and only the expected access warnings."""
+    (tmp_path / "kubescape.json").write_text(_kubescape("srdp", {"kind": "Namespace", "metadata": {"name": "srdp"}}))
+    expected = ["nodes", "securityexceptions.kubescape.io", "ControlPlaneInfo.hostdata.kubescape.cloud"]
+    (tmp_path / "kubescape.log").write_text("\n".join(map(_forbidden, expected)))
+    return tmp_path
+
+
+def test_expected_access_warnings_pass(live_scan: Path) -> None:
+    """The scanner does not need nodes, host data or security exceptions."""
+    cis_benchmark.summarize(live_scan, "srdp")
+
+    assert (live_scan / "summary.md").exists()
+
+
+def test_missing_permission_fails_summary(live_scan: Path) -> None:
+    """A resource type that the scanner may not list stops the summary, because kubescape leaves it out."""
+    with (live_scan / "kubescape.log").open("a") as log:
+        log.write("\n" + _forbidden("deployments.apps"))
+
+    with pytest.raises(ValueError, match=r"deployments\.apps"):
+        cis_benchmark.summarize(live_scan, "srdp")
+
+    assert not (live_scan / "summary.md").exists()
+
+
+def test_other_namespace_needs_its_own_acceptance() -> None:
     """A same-named workload in another namespace needs its own exception."""
     deployment = {"kind": "Deployment", "metadata": {"name": "api", "namespace": "other"}}
     report = cis_benchmark.parse_kubescape(_kubescape("other/api", deployment))
@@ -206,7 +238,7 @@ def test_other_namespace_needs_its_own_acceptance():
 @pytest.mark.parametrize(
     ("binding", "role", "count"), [("read", "reader", 0), ("second", "reader", 1), ("read", "other", 1)]
 )
-def test_binding_and_role_are_part_of_finding(binding, role, count):
+def test_binding_and_role_are_part_of_finding(binding: str, role: str, count: int) -> None:
     """Each binding and role pair needs its own acceptance even for the same subject."""
     subject = {
         "kind": "ServiceAccount",
@@ -227,13 +259,13 @@ def test_binding_and_role_are_part_of_finding(binding, role, count):
     assert len(cis_benchmark.find_unaccepted_findings(report, accepted, TODAY)) == count
 
 
-def test_chart_framework_matches_validator():
+def test_chart_framework_matches_validator() -> None:
     """The recipe runs the framework that the validator expects."""
     justfile = (SCRIPT.parents[1] / "Justfile").read_text()
     assert f'kubescape_framework := "{cis_benchmark.EXPECTED_FRAMEWORK}"' in justfile.splitlines()
 
 
-def test_check_accepts_complete_scan(tmp_path):
+def test_check_accepts_complete_scan(tmp_path: Path) -> None:
     """The gate accepts a complete report with an unexpired matching exception."""
     scan = tmp_path / "scan.json"
     scan.write_text(_kubescape("api", {"kind": "Deployment", "metadata": {"name": "api"}}))
@@ -246,7 +278,7 @@ def test_check_accepts_complete_scan(tmp_path):
 @pytest.mark.parametrize(
     "problem", ["wrong framework", "no controls", "no results", "partial results", "no evaluation"]
 )
-def test_check_rejects_bad_scan(tmp_path, problem):
+def test_check_rejects_bad_scan(tmp_path: Path, problem: str) -> None:
     """The check fails closed even when all visible findings are accepted."""
     data = json.loads(_kubescape("api", {"kind": "Deployment", "metadata": {"name": "api"}}))
     summary = data["summaryDetails"]

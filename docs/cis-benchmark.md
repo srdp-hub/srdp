@@ -105,8 +105,10 @@ The scanner cannot read Secret objects.
 It receives a ten-minute token through standard input.
 The recipe deletes the account and grants on exit, including when the scan fails.
 kubescape can warn about denied access to nodes, host data and optional security exceptions.
+The command fails when kubescape has no access to any other resource type, because kubescape leaves that type out of the results.
+If this occurs, add the permission to `scripts/cis_scan.sh`.
 
-The results folder holds `kubescape.json`, `versions.txt` and `summary.md`.
+The results folder holds `kubescape.json`, `kubescape.log`, `versions.txt` and `summary.md`.
 Git ignores the folder.
 Workload manifests can contain Secret references, so keep the folder on your machine.
 Only the scanner container stores its temporary kubeconfig in memory.

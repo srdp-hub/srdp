@@ -180,6 +180,10 @@ cis-chart:
 cis-bench:
 	#!/usr/bin/env bash
 	set -euo pipefail
+	if ! command -v jq >/dev/null; then
+		echo "jq is not installed. See docs/cis-benchmark.md." >&2
+		exit 1
+	fi
 	if ! helm status srdp --kube-context kind-srdp --namespace '{{namespace}}' -o json | jq -e '.info.status == "deployed"' >/dev/null; then
 		echo "The srdp release is not deployed in kind. Run 'just local-deploy' first." >&2
 		exit 1
@@ -189,7 +193,7 @@ cis-bench:
 	# The kubeconfig reaches the container through stdin and lives only in its /tmp.
 	bash scripts/cis_scan.sh '{{namespace}}' {{kubescape_run}} --network kind '{{kubescape_image}}' \
 		-c 'umask 077 && cat > /tmp/kubeconfig && exec kubescape scan framework "$1" --kubeconfig /tmp/kubeconfig --include-namespaces "$2" --exclude-kinds Secret --use-artifacts-from /home/nonroot/.kubescape --keep-local --format json --logger warning' \
-		kubescape '{{kubescape_framework}}' '{{namespace}}' > "$out/kubescape.json"
+		kubescape '{{kubescape_framework}}' '{{namespace}}' 2>&1 > "$out/kubescape.json" | tee "$out/kubescape.log" >&2
 	{
 		echo "git: $(git describe --always --dirty)"
 		echo "kind: $(kind version)"

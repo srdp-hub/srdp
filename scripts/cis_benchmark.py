@@ -20,6 +20,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 logger = logging.getLogger(__name__)
 
 KUBESCAPE_FILE = "kubescape.json"
+LOG_FILE = "kubescape.log"
+# Section 5 needs none of these, so the scanner of `just cis-bench` has no access to them.
+EXPECTED_FORBIDDEN = re.compile(r"nodes|securityexceptions\.kubescape\.io|\w+\.hostdata\.kubescape\.cloud")
 SUMMARY_FILE = "summary.md"
 SECTION_PREFIX = "CIS-5."
 EXPECTED_FRAMEWORK = "cis-v1.12.0"
@@ -461,13 +464,33 @@ def validate_scan(report: KubescapeReport) -> None:
             raise ValueError(msg)
 
 
+def validate_access(log: str) -> None:
+    """Reject a live scan that could not list a resource type, because kubescape leaves that type out.
+
+    Args:
+        log: The messages of kubescape.
+
+    Raises:
+        ValueError: If the scanner misses a permission that Section 5 needs.
+    """
+    forbidden = set(re.findall(r"([\w.-]+) is forbidden", log))
+    missing = sorted(resource for resource in forbidden if not EXPECTED_FORBIDDEN.fullmatch(resource))
+    if missing:
+        msg = f"The scanner may not list {', '.join(missing)}. Add the permission to scripts/cis_scan.sh."
+        raise ValueError(msg)
+
+
 def summarize(results: Path, namespace: str) -> None:
     """Write `summary.md` in a results folder of `just cis-bench`.
 
     Args:
         results: The results folder.
         namespace: The namespace of the SRDP deployment.
+
+    Raises:
+        ValueError: If the scan is incomplete or inconsistent.
     """
+    validate_access((results / LOG_FILE).read_text())
     report = parse_kubescape((results / KUBESCAPE_FILE).read_text())
     validate_scan(report)
     counts = count_kubescape(report)
