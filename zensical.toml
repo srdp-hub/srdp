@@ -1,5 +1,5 @@
 [project]
-site_name = "SRDP – Single-Repo Data Platform"
+site_name = "Single-Repo Data Platform"
 site_url = "https://docs.srdphub.com/"
 repo_url = "https://github.com/srdp-hub/srdp"
 
@@ -50,7 +50,7 @@ extra_css = ["stylesheets/srdp-docs.css"]
 # The index page of a section becomes the title of that section.
 features = ["navigation.indexes"]
 # Paper logo for the dark ink header; favicon shared with the main site.
-logo = "assets/srdp-hub-tree-paper.png"
+logo = "assets/logo-hexagram-srdp-paper.png"
 favicon = "assets/favicon.png"
 font.text = "Mozilla Text"
 font.code = "JetBrains Mono"
