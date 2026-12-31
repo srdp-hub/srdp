@@ -4,6 +4,17 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Added
+
+- `just cis-chart` checks the rendered Helm chart against Section 5 of the CIS Kubernetes Benchmark with kubescape (#202).
+  It fails on a finding that `deploy/kubernetes/cis-accepted-findings.toml` does not accept.
+  `just cis-bench` scans the deployed kind stack and writes a summary that gives each finding an owner.
+  `docs/cis-benchmark.md` records the baseline.
+
+### Changed
+
+- The kind cluster runs the node image `kindest/node:v1.37.0`, pinned by digest, whatever kind binary is installed.
+
 ## [0.4.1] - 2026-12-29
 
 Upgrade soon, because `0.4.0` has a login service with known account takeovers.

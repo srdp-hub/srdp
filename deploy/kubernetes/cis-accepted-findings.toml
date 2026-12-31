@@ -1,0 +1,88 @@
+# Failed CIS Section 5 controls that `just cis-chart` accepts in the rendered chart.
+# A failed control that no entry covers fails the check.
+# Each entry needs a reason and an expiry date, so it gets looked at again.
+# From its expiry date on, an entry accepts nothing.
+# docs/cis-benchmark.md explains the findings.
+
+[[accepted]]
+control = "CIS-5.1.2"
+resources = ["ServiceAccount/srdp/srdp-traefik via ClusterRole/srdp-traefik-srdp + ClusterRoleBinding/srdp-traefik-srdp"]
+reason = "Traefik reads Secrets through a ClusterRole that covers every namespace. A follow-up of #202 limits it to the srdp namespace."
+expires = 2027-03-15
+
+[[accepted]]
+control = "CIS-5.1.6"
+resources = [
+  "CronJob/srdp/db-postgresql-pgdumpall",
+  "Deployment/srdp/api",
+  "Deployment/srdp/duckdb-ui",
+  "Deployment/srdp/hub",
+  "Deployment/srdp/marimo",
+  "Deployment/srdp/marquez",
+  "Deployment/srdp/marquez-web",
+  "Deployment/srdp/srdp-dagster-daemon",
+  "Deployment/srdp/srdp-dagster-user-deployments-cbs-example",
+  "Deployment/srdp/srdp-dagster-webserver",
+  "Deployment/srdp/srdp-dagster-webserver-read-only",
+  "Deployment/srdp/srdp-oauth2-proxy",
+  "Deployment/srdp/srdp-traefik",
+  "Deployment/srdp/srdp-zitadel",
+  "Deployment/srdp/srdp-zitadel-login",
+  "Deployment/srdp/streamlit",
+  "Job/srdp/create-certs",
+  "Job/srdp/srdp-zitadel-cleanup",
+  "Job/srdp/srdp-zitadel-init",
+  "Job/srdp/srdp-zitadel-setup",
+]
+reason = "These workloads mount a service account token by default, and most never call the Kubernetes API. A follow-up of #202 turns the token off where a workload does not need it."
+expires = 2027-03-15
+
+[[accepted]]
+control = "CIS-5.4.1"
+resources = [
+  "Deployment/srdp/api",
+  "Deployment/srdp/duckdb-ui",
+  "Deployment/srdp/marimo",
+  "Deployment/srdp/marquez",
+  "Deployment/srdp/srdp-dagster-daemon",
+  "Deployment/srdp/srdp-dagster-user-deployments-cbs-example",
+  "Deployment/srdp/srdp-dagster-webserver",
+  "Deployment/srdp/srdp-dagster-webserver-read-only",
+  "Deployment/srdp/srdp-oauth2-proxy",
+  "Deployment/srdp/srdp-zitadel",
+  "Deployment/srdp/streamlit",
+  "Job/srdp/srdp-setup",
+  "Job/srdp/srdp-zitadel-init",
+  "Job/srdp/srdp-zitadel-setup",
+]
+reason = "These workloads read credentials from Secrets as environment variables. Issue #165 delivers the secrets as files."
+expires = 2027-03-15
+
+[[accepted]]
+control = "CIS-5.6.3"
+resources = [
+  "CronJob/srdp/db-postgresql-pgdumpall",
+  "Deployment/srdp/api",
+  "Deployment/srdp/duckdb-ui",
+  "Deployment/srdp/hub",
+  "Deployment/srdp/marimo",
+  "Deployment/srdp/marquez",
+  "Deployment/srdp/marquez-web",
+  "Deployment/srdp/srdp-dagster-daemon",
+  "Deployment/srdp/srdp-dagster-user-deployments-cbs-example",
+  "Deployment/srdp/srdp-dagster-webserver",
+  "Deployment/srdp/srdp-dagster-webserver-read-only",
+  "Deployment/srdp/srdp-oauth2-proxy",
+  "Deployment/srdp/srdp-traefik",
+  "Deployment/srdp/srdp-zitadel",
+  "Deployment/srdp/srdp-zitadel-login",
+  "Deployment/srdp/streamlit",
+  "Job/srdp/create-certs",
+  "Job/srdp/srdp-setup",
+  "Job/srdp/srdp-zitadel-cleanup",
+  "Job/srdp/srdp-zitadel-init",
+  "Job/srdp/srdp-zitadel-setup",
+  "StatefulSet/srdp/db-postgresql",
+]
+reason = "kubescape fails a pod when any of 15 security context fields is unset, such as seLinuxOptions. CIS marks 5.6.3 as a manual check, and a follow-up of #202 reviews which fields apply."
+expires = 2027-03-15
