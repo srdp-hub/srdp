@@ -26,7 +26,10 @@ Install each tool following its own instructions.
 ### Kubernetes
 
 - [`kubectl`](https://kubernetes.io/docs/tasks/tools/), within one minor version of your cluster (kind 1.32+ locally).
-- [Helm 3.x](https://helm.sh/docs/intro/install/).
+- [Helm](https://helm.sh/docs/intro/install/), at most 3.22.1 or 4.3.2.
+  Newer versions reject the Zitadel subchart, because its values schema refers to an external file.
+  With a newer version, add `--skip-schema-validation`, for example `just local-deploy --skip-schema-validation`.
+  Add the same option when the computer has no connection to `raw.githubusercontent.com`.
 - [`kind`](https://kind.sigs.k8s.io/docs/user/quick-start/#installation), for a local Kubernetes cluster (tested with 1.32+).
   It runs as plain containers on the Docker daemon you already have, with no separate VM, and works the same on macOS, Linux and Windows.
 

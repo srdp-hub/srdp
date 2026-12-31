@@ -6,13 +6,6 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
 
 ### Added
 
-- The local stacks generate their own credentials, so no password lives in a tracked file.
-  `just docker-up` fills every empty credential in `deploy/docker/.env` once, and `just local-deploy` creates the kind Secrets once. Values that exist stay.
-  `deploy/secrets.toml` lists every credential with its Secret, key, `.env` variable and format, so a new component adds its entries there.
-  The chart no longer renders `localSecrets`.
-  On an existing kind cluster, `just local-deploy` keeps each Secret whose name and key did not change.
-  The renamed ones are in the table under Changed.
-  A `.env` variable is now the Secret name without `srdp-` plus the key, so Compose and Kubernetes use one name for each credential.
 - `just cis-chart` checks the rendered Helm chart against Section 5 of the CIS Kubernetes Benchmark with kubescape (#202).
   It fails on a finding that `deploy/kubernetes/cis-accepted-findings.toml` does not accept.
   `just cis-bench` scans the deployed kind stack and writes a summary that gives each finding an owner.
@@ -21,6 +14,64 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
 ### Changed
 
 - The kind cluster runs the node image `kindest/node:v1.37.0`, pinned by digest, whatever kind binary is installed.
+
+## [0.4.1] - 2026-12-29
+
+Upgrade soon, because `0.4.0` has a login service with known account takeovers.
+Make a backup of Postgres first. Zitadel changes its database during the upgrade, so going back to `0.4.0` needs that backup.
+On Kubernetes, nobody can sign in until the Job `srdp-zitadel-setup` completes.
+
+Replace the cookie secret of oauth2-proxy after the upgrade, so that older sessions stop working. Everyone must sign in again.
+
+- Docker Compose: empty `OAUTH2_PROXY_COOKIE_SECRET` in `deploy/docker/.env`, and run `just docker-up-release 0.4.1 -d`. It generates a new value.
+- Kubernetes: put 32 new random characters in the key `cookie-secret` of the Secret `srdp-oauth2-proxy`, and restart the Deployment `srdp-oauth2-proxy`.
+
+### Security
+
+- Zitadel and its login page go from 4.11.1 to 4.23.2, which fixes published critical and high vulnerabilities. Users must sign in again after the upgrade.
+- oauth2-proxy goes from 7.13.0 to 7.15.6, and Traefik from 3.6.2 to 3.7.23.
+- The DuckDB UI no longer passes the login cookie on to `ui.duckdb.org`. Replace the cookie secret, as described above.
+- New installations do not let visitors register a user or an organization. An existing installation keeps its settings, so switch both off in the Zitadel console, under Default settings, Login Behavior and Security.
+- `orjson` is gone from the images. It has critical vulnerabilities without a fixed version, and Dagster 1.13.35 no longer uses it.
+- New base images fix the known high vulnerabilities in OpenSSL and glibc.
+- `sqlparse`, `docutils` and `filelock` are updated to versions without known vulnerabilities.
+
+### Fixed
+
+- A dbt model can be built more than once. In `0.4.0`, every run of `srdp_etl_job` after the first one failed with `Cascade Drop not supported in DuckLake`.
+- The marimo example shows the age breakdown and the CBS income data again.
+- A partitioned asset that uses the DuckLake IO manager now fails with a clear error. Before, every write replaced the whole table, so only the last partition was kept. Check the tables of partitioned assets that ran on an earlier release.
+- An asset no longer replaces the table of an asset with a different key, such as `raw/eu/orders` and `raw/eu_orders`. This does not cover two projects that use the same asset key, tables made by dbt, or tables with their own description. Start the asset keys of each project with its own schema name.
+- A run that lost its worker no longer blocks the queue. Dagster stops every run after 6 hours, and a job that needs more time sets the tag `dagster/max_runtime`, in seconds.
+
+### Changed
+
+- Apps no longer receive cookies from the browser. An app gets the signed-in user in the headers `X-Auth-Request-User` and `X-Auth-Request-Email`. Streamlit runs without its own cookie check, so that file uploads keep working.
+- Dagster is 1.13.35 on both targets, in the images and in the Helm subchart.
+- The Zitadel subchart is 9.34.1, because older versions check the new login page at an address that no longer exists.
+- Helm 3.22.2 and 4.3.3 still reject the chart. The prerequisites describe which version to use.
+- `ty` checks `projects/` too, in the pre-commit hook, `just typecheck` and CI.
+  CI's pre-commit job installs all groups and extras (`--all-groups --all-extras`), as `just init` does, so `ty` can resolve the imports of the example apps.
+  Code that you copied into `projects/` must now pass `ty`.
+
+### Removed
+
+- The unused development dependency `uv-secure`.
+
+## [0.4.0] - 2026-12-28
+
+### Added
+
+- The local stacks generate their own credentials, so no password lives in a tracked file.
+  `just docker-up` fills every empty credential in `deploy/docker/.env` once, and `just local-deploy` creates the kind Secrets once. Values that exist stay.
+  `deploy/secrets.toml` lists every credential with its Secret, key, `.env` variable and format, so a new component adds its entries there.
+  The chart no longer renders `localSecrets`.
+  On an existing kind cluster, `just local-deploy` keeps each Secret whose name and key did not change.
+  The renamed ones are in the table under Changed.
+  A `.env` variable is now the Secret name without `srdp-` plus the key, so Compose and Kubernetes use one name for each credential.
+
+### Changed
+
 - The example project's code location and image are called `cbs-example` instead of `srdp-etl`.
   The default registry in `srdp.toml` and the chart is `ghcr.io/srdp-hub`.
   Every release now publishes the example images there too (`cbs-example`, `srdp-api`, `marimo` and `streamlit`), so a fresh install from the defaults pulls every image.
@@ -223,6 +274,12 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
   The local mkcert certificate no longer loads in production, where its absence broke every TLS handshake.
   A production run now stops at startup when `ACME_EMAIL` is missing.
 - Git ignores `deploy/docker/letsencrypt/`, where Traefik keeps the Let's Encrypt account and certificate keys.
+- Concurrent requests to the API's catalog endpoints no longer fail or return a wrong result (#168).
+  Each request now uses its own cursor on the shared DuckLake connection.
+- The API's table info and preview endpoints no longer return 500 for every existing table on DuckDB 2.0.
+- A release now tags its images.
+  The `tag` job of `images.yml` failed on `0.4.0-rc.1` and `0.4.0-rc.2`, because skopeo would change the digest of the signed image index.
+  It now uses regctl, which keeps that digest, so the version tag points at the signed image.
 
 ## [0.3.1] - 2026-09-27
 
@@ -301,7 +358,9 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
 
 Initial release.
 
-[Unreleased]: https://github.com/srdp-hub/srdp/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/srdp-hub/srdp/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/srdp-hub/srdp/compare/v0.4.0...v0.4.1
+[0.4.0]: https://github.com/srdp-hub/srdp/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/srdp-hub/srdp/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/srdp-hub/srdp/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/srdp-hub/srdp/compare/0.1.0...v0.2.0

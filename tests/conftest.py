@@ -65,4 +65,4 @@ def postgres() -> Iterator[Postgres]:
             time.sleep(0.5)
         yield Postgres(name, port)
     finally:
-        docker("rm", "-f", name)
+        docker("rm", "-f", "-v", name)

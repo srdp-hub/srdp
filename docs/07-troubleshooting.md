@@ -71,6 +71,23 @@ icon: lucide/life-buoy
   Setup grants the rights and creates the catalog tables on every run.
 - With `setup.manageDatabases: false`, grant the rights yourself, as the deployment page describes.
 
+### An asset fails with `is partitioned, and DuckLakeIOManager replaces whole tables`
+
+- Cause: the DuckLake IO manager replaces the whole table on every write. A partitioned asset would keep only its last partition.
+- Fix: remove `partitions_def` from the asset, or give the asset its own `io_manager_key` with an IO manager that writes partitions.
+- Check the data of partitioned assets that ran on `0.4.0` or older. Their tables hold only the partition that ran last.
+
+### An asset fails with `belongs to asset ... Rename one of them`
+
+- Cause: two asset keys give the same table name. For example, `raw/eu/orders` and `raw/eu_orders` both write to `raw.eu_orders`.
+- Fix: rename one of the two assets.
+
+### A run stops after 6 hours
+
+- Cause: Dagster stops every run after 6 hours, so a run that lost its worker does not block the queue.
+- Fix: set the tag `dagster/max_runtime` on a job that needs more time. The value is a number of seconds, for example `"43200"` for 12 hours.
+- A lost run keeps its place in the queue until this limit.
+
 ### Updated container image not picked up after rebuild
 
 - Cause: The default `imagePullPolicy` is `IfNotPresent`. If you rebuild an image with the same tag, Kubernetes keeps using the cached version.

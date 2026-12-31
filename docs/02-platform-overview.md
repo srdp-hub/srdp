@@ -6,10 +6,10 @@ icon: lucide/file-text
 # Platform model
 
 SRDP stands for Single-Repo Data Platform.
-One repo holds every part of the platform.
-These parts are the Python package, the platform images, the Docker Compose stack, the Helm chart and the infrastructure code.
+One repo holds the core Python package, the platform images, the Docker Compose stack and the Helm chart.
 We version and release these parts together, so they always fit each other.
 This is what "single repo" means.
+The repo also holds the reference deployments, which move to their own folders under `reference-deployments/`.
 The idea comes from [Instant OpenHIE](https://openhie.github.io/instant/), which packages a health information exchange the same way.
 
 Your deployment configuration and your project code stay outside the platform.
@@ -19,6 +19,35 @@ This page explains how deployments, tenants and projects relate, and how they co
 
 Solid boxes and lines in the diagrams exist today.
 Dashed ones are in an ADR, and we have not built them yet.
+
+## Core platform and reference deployments
+
+[ADR-0017](adr/0017-core-platform-and-reference-deployments.md) proposes this ownership boundary for review.
+
+The core owns the behavior that every project relies on, including sign-in, API access, Dagster runs and DuckLake permissions.
+The core also defines what it needs from the environment, such as database privileges and credential names.
+Operators choose their cloud, GitOps tooling, PostgreSQL hosting, secret store and maintenance access method.
+They approve administrator access and own backups and recovery.
+A reference deployment shows one way to provide that environment, and the [current Scaleway runbook](06-deployment.md) is the first example.
+Each reference deployment gets its own folder under `reference-deployments/`, and each of its environments pins a published SRDP release.
+The `cbs-example` example project demonstrates a workload on the platform and has no role in provisioning the environment.
+
+## Docker Compose and Kubernetes
+
+[ADR-0018](adr/0018-deployment-target-support.md) proposes the following support policy.
+
+SRDP recommends a target and does not restrict where you deploy.
+Docker Compose runs development, evaluation and production on one trusted host.
+Loss of that host stops the stack, and SRDP gives no availability guarantee there.
+Use kind to test the Kubernetes deployment locally.
+We recommend Kubernetes for production, because it adds isolation controls, resource management across nodes and recovery from node loss.
+Installing the chart alone does not establish availability, isolation or recovery.
+
+Both targets must provide the same project behavior and enforce the same sign-in rules and data permissions.
+Local development may use source builds, editable code and a trusted local certificate authority.
+It must keep the same access checks as a release deployment.
+On Kubernetes, workload identities, network policies and admission controls can enforce additional restrictions.
+The [deployment security comparison](security.md#security-by-deployment-target) distinguishes configured controls from required outcomes.
 
 ## Base concepts
 

@@ -22,7 +22,7 @@ The benchmark has five sections.
 | 4. Worker nodes | The kubelet and the files on each node | The operator of the cluster |
 | 5. Policies | RBAC, pod security, service account tokens, Secrets and NetworkPolicies | The SRDP core |
 
-The core boundary that [PR #196](https://github.com/srdp-hub/srdp/pull/196) proposes in ADR-0017 gives the cluster to the operator.
+The core boundary in [ADR-0017](adr/0017-core-platform-and-reference-deployments.md) gives the cluster to the operator.
 A managed Kubernetes service runs and checks sections 1 to 4 for its customers.
 The Helm chart ships everything that Section 5 checks, so SRDP checks that section itself.
 
@@ -137,7 +137,7 @@ kubescape skips a control when it needs host data or a manual review.
 
 - CIS-5.3.2 passes in the live scan because the Bitnami PostgreSQL chart adds a NetworkPolicy to the namespace.
   The check only needs one policy in each namespace, so it does not show that the other workloads have none.
-  ADR-0013 in PR #196 proposes NetworkPolicies between the SRDP workloads.
+  [ADR-0013](adr/0013-platform-state-and-network-needs.md) proposes NetworkPolicies between the SRDP workloads.
 - CIS has no control for resource limits.
   Only the PostgreSQL containers have limits.
 - The PostgreSQL subchart runs a root init container to set volume permissions.

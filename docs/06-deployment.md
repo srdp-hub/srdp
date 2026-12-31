@@ -5,6 +5,11 @@ icon: lucide/cloud-cog
 
 # Cloud Deployment (Scaleway)
 
+This runbook describes the current Scaleway setup with OpenTofu and Helm.
+[ADR-0019](adr/0019-scaleway-reference-deployment.md) proposes the design of the Scaleway reference deployment that replaces it.
+[ADR-0017](adr/0017-core-platform-and-reference-deployments.md) moves this runbook to `reference-deployments/scaleway/`.
+The [platform overview](02-platform-overview.md#core-platform-and-reference-deployments) defines which responsibilities belong to the core and which belong to the operator.
+
 This runbook uses OpenTofu to provision infrastructure and Helm to deploy the chart on Scaleway Kapsule (mutualized). All `just` commands should be run from the **repository root**. Steps that require manual commands specify their working directory explicitly.
 
 If you are new to Kubernetes, read the [Kubernetes primer](10-kubernetes-primer.md) first.
@@ -32,7 +37,7 @@ PostgreSQL runs **in-cluster** via the Bitnami Helm chart (not as a Scaleway man
 
 Every release publishes the platform images and the example project images to `ghcr.io/srdp-hub`, the default registry, so you build and push nothing.
 For your own project or your own changes, build the images in your own CI and push them to your registry.
-Use the Dockerfiles in the `kind-load-images` recipe of the `Justfile`, and set `[deploy] registry` in `srdp.toml` to your registry.
+Use the build contexts and Dockerfiles in `deploy/images.toml`, and set `[deploy] registry` in `srdp.toml` to your registry.
 Quarto is disabled by default (`quarto.enabled: false`) and has no published image.
 `docs/03-configuration.md` explains why.
 

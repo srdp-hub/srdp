@@ -122,7 +122,7 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    image: traefik:v3.6.2@sha256:aaf0f6185419a50c74651448c1a5bf4606bd2d2ddb7b8749eed505d55bf8b8ea
+    image: traefik:v3.7.23@sha256:b6dce0b5902ca369f049d44a97f4932856472682764e2572f760694a9e61c968
     container_name: srdp-traefik
     # The dashboard port (8080) is published by docker-compose.override.yml
     # only, so a production run never exposes it.
@@ -182,7 +182,7 @@ services:
   zitadel-init:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    image: '${ZITADEL_IMAGE:-ghcr.io/zitadel/zitadel:v4.11.1@sha256:a9f1ed98e0ab7f98cadecab90a47226b735ffad3ed0f318abd7817839518fb1a}'
+    image: '${ZITADEL_IMAGE:-ghcr.io/zitadel/zitadel:v4.23.2@sha256:4faf6b9c782592d2292f608baa730b9f93d24bba0104d0eb77475e7f6be95323}'
     container_name: srdp-zitadel-init
     command: init zitadel
     depends_on:
@@ -196,6 +196,8 @@ services:
       # `just docker-up` sets this to false.
       ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORDCHANGEREQUIRED: ${SRDP_DEV_PASSWORD_CHANGE_REQUIRED:-true}
       ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD: "${ZITADEL_ADMIN_PASSWORD}"
+      # Only for a new instance. An existing one keeps its own login policy.
+      ZITADEL_DEFAULTINSTANCE_LOGINPOLICY_ALLOWREGISTER: "false"
       ZITADEL_DATABASE_POSTGRES_HOST: postgres
       ZITADEL_DATABASE_POSTGRES_USER_PASSWORD: "${ZITADEL_DB_PASSWORD}"
       ZITADEL_FIRSTINSTANCE_LOGINCLIENTPATPATH: /current-dir/login-client.pat
@@ -217,7 +219,7 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     restart: unless-stopped
-    image: 'ghcr.io/zitadel/zitadel-login:v4.11.1@sha256:8f9bae123fc63179c4afe4fb49d720aaaeb05f13ef4f9eb5e3b6d5da590c7b28'
+    image: 'ghcr.io/zitadel/zitadel-login:v4.23.2@sha256:a1fb209813750e6ca03b04d204c90c854d9b41ad3faa9951895ad9dc493873bf'
     container_name: srdp-zitadel-login
     environment:
       - ZITADEL_API_URL=https://zitadel:8080
@@ -240,7 +242,7 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    image: quay.io/oauth2-proxy/oauth2-proxy:v7.13.0@sha256:56e3daedf765c7a1eea6e366fbe684be7d3084830ade14b6174570d3c7960954
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6@sha256:c3415e8660af553f5e18f5d90db050614c02493c0ac6260ac59442f6d9b12048
     container_name: srdp-oauth2-proxy
     restart: unless-stopped
     networks:
@@ -430,6 +432,8 @@ services:
       dockerfile: projects/cbs-example/streamlit/Dockerfile
     container_name: srdp-streamlit
     environment:
+      # This check needs a cookie, and apps receive none.
+      STREAMLIT_SERVER_ENABLE_XSRF_PROTECTION: "false"
       DUCKLAKE_PG_HOST: postgres
       DUCKLAKE_PG_USER: ducklake_reader
       DUCKLAKE_PG_PASSWORD: "${DUCKLAKE_PG_READER_PASSWORD}"

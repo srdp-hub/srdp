@@ -1,0 +1,69 @@
+# Every image SRDP builds. `images.yml` and `just kind-load-images` read this list through `scripts/images.py`.
+# registry: "platform" images live in ghcr.io/srdp-hub, "project" images in [deploy] registry of srdp.toml.
+# publish: a release publishes the image to ghcr.io/srdp-hub, and `just kind-load-images` loads it into kind.
+# Every image is built and scanned on a pull request.
+# build_args: environment variables that `just kind-load-images` passes as build arguments.
+
+[[image]]
+name = "srdp-setup"
+context = "."
+dockerfile = "deploy/docker/srdp-setup.Dockerfile"
+registry = "platform"
+publish = true
+
+[[image]]
+name = "dagster-webserver"
+context = "."
+dockerfile = "deploy/docker/dagster-webserver.Dockerfile"
+registry = "platform"
+publish = true
+
+[[image]]
+name = "duckdb-ui"
+context = "."
+dockerfile = "services/duckdb-ui/Dockerfile"
+registry = "platform"
+publish = true
+build_args = ["DUCKDB_EXTENSIONS"]
+
+[[image]]
+name = "hub"
+context = "services/hub"
+dockerfile = "services/hub/Dockerfile"
+registry = "platform"
+publish = true
+
+[[image]]
+name = "quarto"
+context = "services/quarto"
+dockerfile = "services/quarto/Dockerfile"
+registry = "platform"
+publish = false
+
+[[image]]
+name = "cbs-example"
+context = "."
+dockerfile = "projects/cbs-example/Dockerfile"
+registry = "project"
+publish = true
+
+[[image]]
+name = "srdp-api"
+context = "."
+dockerfile = "projects/cbs-example/api/Dockerfile"
+registry = "project"
+publish = true
+
+[[image]]
+name = "marimo"
+context = "."
+dockerfile = "projects/cbs-example/notebooks/Dockerfile"
+registry = "project"
+publish = true
+
+[[image]]
+name = "streamlit"
+context = "."
+dockerfile = "projects/cbs-example/streamlit/Dockerfile"
+registry = "project"
+publish = true

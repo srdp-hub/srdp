@@ -53,14 +53,14 @@ def __(mo, provinces):
 
 @app.cell
 def __(conn, mo, province_picker):
-    breakdown = conn.execute(
+    breakdown = conn.sql(
         """
         SELECT age_bracket, population
         FROM ducklake.main.raw_population
         WHERE province = ?
         ORDER BY age_bracket
         """,
-        [province_picker.value],
+        params=[province_picker.value],
     ).pl()
     mo.md(f"## Age breakdown — {province_picker.value}")
     return (breakdown,)
@@ -131,7 +131,7 @@ def __():
 
     CBS_TABLE = "70072ned"
     CBS_BASE = f"https://opendata.cbs.nl/ODataApi/odata/{CBS_TABLE}"
-    INCOME_TOPIC = "ParticuliereHuishoudensExclStudenten_96"  # "Gemiddeld besteedbaar inkomen"
+    INCOME_TOPIC = "ParticuliereHuishoudensExclStudenten_95"  # "Gemiddeld besteedbaar inkomen"
     API_BASE = "http://api:8000"  # internal Docker network, same as Traefik would route to
 
     PROVINCES = {
