@@ -16,7 +16,7 @@ def lake(tmp_path):
     conn.close()
 
 
-def _write(conn: duckdb.DuckDBPyConnection, key: list[str], frame: pl.DataFrame) -> None:
+def _write(conn: duckdb.DuckDBPyConnection, key: list[str], frame: pl.DataFrame | pl.LazyFrame) -> None:
     DuckLakeIOManager(conn).handle_output(build_output_context(asset_key=AssetKey(key)), frame)
 
 

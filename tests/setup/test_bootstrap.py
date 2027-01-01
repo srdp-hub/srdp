@@ -83,7 +83,7 @@ def test_loads_databases_from_toml_and_passwords_from_env(
 ) -> None:
     monkeypatch.setenv("SETUP_PASSWORDS__MARQUEZ", "marquez-pw")
 
-    settings = settings_from_toml()  # ty: ignore[missing-argument]
+    settings = settings_from_toml()
 
     assert [t.name for t in settings.databases] == ["zitadel", "marquez", "ducklake"]
     assert settings.passwords["marquez"].get_secret_value() == "marquez-pw"
@@ -98,14 +98,14 @@ def test_repo_srdp_toml_loads_next_to_its_deploy_table(monkeypatch: pytest.Monke
     for role in ("ZITADEL", "DAGSTER", "MARQUEZ", "DUCKLAKE_WRITER", "DUCKLAKE_READER"):
         monkeypatch.setenv(f"SETUP_PASSWORDS__{role}", "pw")
 
-    settings = TomlSettings()  # ty: ignore[missing-argument]
+    settings = TomlSettings()
 
     assert [t.name for t in settings.databases] == ["zitadel", "dagster", "marquez", "ducklake"]
 
 
 def test_missing_password_for_enabled_role_fails(settings_from_toml: type[SetupSettings]) -> None:
     with pytest.raises(ValidationError, match="SETUP_PASSWORDS__MARQUEZ"):
-        settings_from_toml()  # ty: ignore[missing-argument]
+        settings_from_toml()
 
 
 def test_empty_password_for_enabled_role_fails(
@@ -114,7 +114,7 @@ def test_empty_password_for_enabled_role_fails(
     monkeypatch.setenv("SETUP_PASSWORDS__MARQUEZ", "")
 
     with pytest.raises(ValidationError, match="SETUP_PASSWORDS__MARQUEZ"):
-        settings_from_toml()  # ty: ignore[missing-argument]
+        settings_from_toml()
 
 
 @pytest.fixture(autouse=True)
@@ -137,7 +137,7 @@ def test_identifiers_up_to_63_chars_pass() -> None:
 
 def test_role_with_double_underscore_finds_its_password(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SETUP_PASSWORDS__A__B", "pw")
-    settings = SetupSettings(databases=[DatabaseTarget(name="x", role="a__b")])  # ty: ignore[missing-argument]
+    settings = SetupSettings(databases=[DatabaseTarget(name="x", role="a__b")])
     assert settings.passwords["a__b"].get_secret_value() == "pw"
 
 
@@ -149,7 +149,7 @@ def test_invalid_database_name_fails(name: str) -> None:
 
 def test_superuser_as_role_fails() -> None:
     with pytest.raises(ValidationError, match="superuser"):
-        SetupSettings(  # ty: ignore[missing-argument]
+        SetupSettings(
             databases=[DatabaseTarget(name="x", role="postgres")],
             passwords={"postgres": SecretStr("pw")},
         )
@@ -163,7 +163,7 @@ def test_misspelled_database_key_fails(tmp_path: Path) -> None:
         model_config = SettingsConfigDict(toml_file=config, toml_table_header=("setup",))
 
     with pytest.raises(ValidationError, match="rol"):
-        TomlSettings()  # ty: ignore[missing-argument]
+        TomlSettings()
 
 
 def test_misspelled_setup_key_fails(tmp_path: Path) -> None:
@@ -174,18 +174,18 @@ def test_misspelled_setup_key_fails(tmp_path: Path) -> None:
         model_config = SettingsConfigDict(toml_file=config, toml_table_header=("setup",))
 
     with pytest.raises(ValidationError, match="pg_hsot"):
-        TomlSettings()  # ty: ignore[missing-argument]
+        TomlSettings()
 
 
 def test_duplicate_database_names_fail() -> None:
     with pytest.raises(ValidationError, match="Duplicate"):
-        SetupSettings(  # ty: ignore[missing-argument]
+        SetupSettings(
             databases=[DatabaseTarget(name="ducklake"), DatabaseTarget(name="ducklake")],
         )
 
 
 def _settings(*targets: DatabaseTarget) -> SetupSettings:
-    return SetupSettings(  # ty: ignore[missing-argument]
+    return SetupSettings(
         databases=list(targets),
         passwords={"marquez": SecretStr("marquez-pw")},
     )
@@ -222,7 +222,7 @@ def test_roleless_target_is_owned_by_superuser() -> None:
 
 
 def _catalog_settings(*, reader_pw: str = "reader-pw") -> SetupSettings:
-    return SetupSettings(  # ty: ignore[missing-argument]
+    return SetupSettings(
         databases=[DatabaseTarget(name="ducklake", role="ducklake_writer", reader_role="ducklake_reader")],
         passwords={"ducklake_writer": SecretStr("writer-pw"), "ducklake_reader": SecretStr(reader_pw)},
     )
@@ -292,7 +292,7 @@ def test_reader_and_owner_must_differ() -> None:
 def test_managed_reader_needs_a_password() -> None:
     """A missing reader password stops setup before it changes anything."""
     with pytest.raises(ValidationError, match="ducklake_reader"):
-        SetupSettings(  # ty: ignore[missing-argument]
+        SetupSettings(
             databases=[DatabaseTarget(name="ducklake", role="ducklake_writer", reader_role="ducklake_reader")],
             passwords={"ducklake_writer": SecretStr("writer-pw")},
         )
@@ -301,7 +301,7 @@ def test_managed_reader_needs_a_password() -> None:
 def test_two_databases_cannot_share_a_role() -> None:
     """A shared role would give one database the rights of the other."""
     with pytest.raises(ValidationError, match="more than one database"):
-        SetupSettings(  # ty: ignore[missing-argument]
+        SetupSettings(
             databases=[
                 DatabaseTarget(name="a", role="shared"),
                 DatabaseTarget(name="b", role="other", reader_role="shared"),
@@ -313,7 +313,7 @@ def test_two_databases_cannot_share_a_role() -> None:
 def test_superuser_cannot_be_the_reader() -> None:
     """The superuser name is refused for the reader role as it is for the owner."""
     with pytest.raises(ValidationError, match="superuser"):
-        SetupSettings(  # ty: ignore[missing-argument]
+        SetupSettings(
             databases=[DatabaseTarget(name="ducklake", role="owner", reader_role="postgres")],
             passwords={"owner": SecretStr("x"), "postgres": SecretStr("y")},
         )
@@ -340,9 +340,7 @@ def test_connect_retries_with_a_per_attempt_timeout(monkeypatch: pytest.MonkeyPa
 
 
 def test_unmanaged_databases_need_no_role_passwords() -> None:
-    settings = SetupSettings(  # ty: ignore[missing-argument]
-        databases=[DatabaseTarget(name="marquez", role="marquez")], manage_databases=False
-    )
+    settings = SetupSettings(databases=[DatabaseTarget(name="marquez", role="marquez")], manage_databases=False)
 
     assert settings.manage_databases is False
 
@@ -350,7 +348,7 @@ def test_unmanaged_databases_need_no_role_passwords() -> None:
 def test_unmanaged_databases_are_only_checked() -> None:
     targets = [DatabaseTarget(name="marquez", role="marquez"), DatabaseTarget(name="ducklake")]
     cur = FakeCursor(existing_roles=set(), existing_databases={"marquez", "ducklake"})
-    settings = SetupSettings(databases=targets, manage_databases=False)  # ty: ignore[missing-argument]
+    settings = SetupSettings(databases=targets, manage_databases=False)
 
     check_targets(cur, settings)
 
@@ -360,7 +358,7 @@ def test_unmanaged_databases_are_only_checked() -> None:
 def test_unmanaged_missing_database_fails() -> None:
     targets = [DatabaseTarget(name="marquez", role="marquez"), DatabaseTarget(name="ducklake")]
     cur = FakeCursor(existing_roles=set(), existing_databases={"marquez"})
-    settings = SetupSettings(databases=targets, manage_databases=False)  # ty: ignore[missing-argument]
+    settings = SetupSettings(databases=targets, manage_databases=False)
 
     with pytest.raises(RuntimeError, match="ducklake"):
         check_targets(cur, settings)
@@ -410,7 +408,7 @@ def test_garage_table_and_garage_secrets_from_env_make_one_config(
     for name, value in GARAGE_ENV.items():
         monkeypatch.setenv(name, value)
 
-    garage = settings_class(tmp_path, GARAGE_TOML)().garage  # ty: ignore[missing-argument]
+    garage = settings_class(tmp_path, GARAGE_TOML)().garage
 
     assert garage.enabled is True
     assert garage.admin_url == "http://garage:3903"
@@ -426,7 +424,7 @@ def test_invalid_garage_config_never_shows_a_secret(tmp_path: Path, monkeypatch:
     monkeypatch.setenv("SETUP_GARAGE__WRITER_KEY_ID", "not-a-garage-key")
 
     with pytest.raises(ValidationError) as exc:
-        settings_class(tmp_path, GARAGE_TOML)()  # ty: ignore[missing-argument]
+        settings_class(tmp_path, GARAGE_TOML)()
 
     message = str(exc.value)
     assert "SETUP_GARAGE__WRITER_KEY_ID must be GK followed by 24 hex characters" in message
@@ -441,7 +439,7 @@ def test_unknown_key_in_garage_table_fails(tmp_path: Path) -> None:
     toml = GARAGE_TOML.replace('bucket = "ducklake"', 'bucket = "ducklake"\nadmin_port = 3903')
 
     with pytest.raises(ValidationError, match="admin_port"):
-        settings_class(tmp_path, toml)()  # ty: ignore[missing-argument]
+        settings_class(tmp_path, toml)()
 
 
 @pytest.mark.parametrize(
@@ -460,7 +458,7 @@ def test_disabled_garage_step_ignores_garage_values(
         monkeypatch.setenv(name, value)
     toml = GARAGE_TOML.replace("enabled = true", "enabled = false")
 
-    assert settings_class(tmp_path, toml)().garage.enabled is False  # ty: ignore[missing-argument]
+    assert settings_class(tmp_path, toml)().garage.enabled is False
 
 
 def test_repo_srdp_toml_keeps_the_garage_step_off(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -468,7 +466,7 @@ def test_repo_srdp_toml_keeps_the_garage_step_off(monkeypatch: pytest.MonkeyPatc
     for role in ("ZITADEL", "DAGSTER", "MARQUEZ", "DUCKLAKE_WRITER", "DUCKLAKE_READER"):
         monkeypatch.setenv(f"SETUP_PASSWORDS__{role}", "pw")
 
-    garage = settings_class_for(repo_toml)().garage  # ty: ignore[missing-argument]
+    garage = settings_class_for(repo_toml)().garage
 
     assert garage.enabled is False
     assert garage.admin_url == "http://garage:3903"
