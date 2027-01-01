@@ -201,10 +201,10 @@ class FailingStatus(FakeGarage):
         super().__init__()
         self.errors = list(errors)
 
-    def _GetClusterStatus(self, body: dict[str, Any], query: dict[str, str]) -> dict[str, Any]:  # noqa: N802
+    def _GetClusterStatus(self, _body: dict[str, Any], _query: dict[str, str]) -> dict[str, Any]:  # noqa: N802
         if self.errors:
             raise self.errors.pop(0)
-        return super()._GetClusterStatus(body, query)
+        return super()._GetClusterStatus(_body, _query)
 
 
 @pytest.fixture

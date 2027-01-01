@@ -30,7 +30,7 @@ def locked_version(package: str) -> str:
 def test_every_dockerfile_python_is_the_pyproject_minor() -> None:
     """Build and runtime stages, and every project image, use the Python the pyproject allows."""
     requires = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text())["project"]["requires-python"]
-    lower, upper = (tuple(map(int, re.search(r"(\d+)\.(\d+)", part).groups())) for part in requires.split(","))
+    lower, upper = (tuple(map(int, minor)) for minor in re.findall(r"(\d+)\.(\d+)", requires))
     assert upper == (lower[0], lower[1] + 1), f"requires-python {requires} should allow exactly one minor"
     wanted = f"{lower[0]}.{lower[1]}"
     found = {str(path.relative_to(REPO_ROOT)): set(PYTHON_IMAGE.findall(path.read_text())) for path in dockerfiles()}
@@ -56,7 +56,7 @@ def test_every_python_image_runs_the_same_python_build() -> None:
 def test_python_version_file_matches_the_pyproject_minor() -> None:
     """`uv` and CI pick the same interpreter the images run."""
     requires = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text())["project"]["requires-python"]
-    lower = re.search(r"(\d+\.\d+)", requires)[1]
+    lower = re.findall(r"\d+\.\d+", requires)[0]
     assert (REPO_ROOT / ".python-version").read_text().strip() == lower
 
 

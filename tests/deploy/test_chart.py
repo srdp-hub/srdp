@@ -992,7 +992,9 @@ def test_compose_and_chart_run_the_same_postgres_major() -> None:
     compose = yaml.safe_load((REPO_ROOT / "deploy" / "docker" / "docker-compose.yml").read_text())
     compose_major = split_image(compose["services"]["postgres"]["image"])[1].split("-")[0]
     with tarfile.open(next((CHART_DIR / "charts").glob("postgresql-*.tgz"))) as archive:
-        subchart = yaml.safe_load(archive.extractfile("postgresql/Chart.yaml").read())
+        chart_file = archive.extractfile("postgresql/Chart.yaml")
+        assert chart_file is not None
+        subchart = yaml.safe_load(chart_file.read())
     assert subchart["appVersion"].split(".")[0] == compose_major
 
 

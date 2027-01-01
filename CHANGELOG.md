@@ -4,6 +4,12 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Changed
+
+- `ty` checks `projects/` and `tests/` too, in the pre-commit hook, `just typecheck` and CI.
+  CI's pre-commit job installs all groups and extras (`--all-groups --all-extras`), as `just init` does, so `ty` can resolve the imports of the example apps.
+  Code that you copied into `projects/` and tests that you added to `tests/` must now pass `ty`.
+
 ## [0.4.1] - 2026-12-29
 
 Upgrade soon, because `0.4.0` has a login service with known account takeovers.
@@ -39,9 +45,6 @@ Replace the cookie secret of oauth2-proxy after the upgrade, so that older sessi
 - Dagster is 1.13.35 on both targets, in the images and in the Helm subchart.
 - The Zitadel subchart is 9.34.1, because older versions check the new login page at an address that no longer exists.
 - Helm 3.22.2 and 4.3.3 still reject the chart. The prerequisites describe which version to use.
-- `ty` checks `projects/` too, in the pre-commit hook, `just typecheck` and CI.
-  CI's pre-commit job installs all groups and extras (`--all-groups --all-extras`), as `just init` does, so `ty` can resolve the imports of the example apps.
-  Code that you copied into `projects/` must now pass `ty`.
 
 ### Removed
 

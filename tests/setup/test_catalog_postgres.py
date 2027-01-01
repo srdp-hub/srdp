@@ -27,7 +27,7 @@ def catalog(postgres: "Postgres", tmp_path_factory: pytest.TempPathFactory) -> t
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("POSTGRES_PASSWORD", "pw")
         mp.setenv("DUCKLAKE_DATA_PATH", str(data_path))
-        settings = SetupSettings(  # ty: ignore[missing-argument]
+        settings = SetupSettings(
             pg_host="127.0.0.1",
             pg_port=postgres.port,
             databases=[DatabaseTarget(name="ducklake", role="ducklake_writer", reader_role="ducklake_reader")],
