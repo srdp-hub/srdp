@@ -4,6 +4,12 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Fixed
+
+- On Docker Compose, Dagster shows the stdout and stderr of each step.
+  Everyone who can open Dagster can read this output, also of runs from before the upgrade.
+  Replace every secret that a step has printed.
+
 ### Changed
 
 - `ty` checks `projects/` and `tests/` too, in the pre-commit hook, `just typecheck` and CI.
