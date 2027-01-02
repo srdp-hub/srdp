@@ -47,6 +47,8 @@ nav = [
 extra_css = ["stylesheets/srdp-docs.css"]
 
 [project.theme]
+# Header and drawer branding (logo-only look) is done in the drop-in
+# stylesheet; upstream partials are used unchanged, so no custom_dir.
 # The index page of a section becomes the title of that section.
 features = ["navigation.indexes"]
 # Paper logo for the dark ink header; favicon shared with the main site.
