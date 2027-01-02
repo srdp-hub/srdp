@@ -271,3 +271,29 @@ code, kbd, pre {
   outline: 2px solid var(--srdp-blue);
   outline-offset: 2px;
 }
+
+/* ---------- 10. Header + drawer (logo only, controls right-aligned) ----------
+   CSS-only: the upstream partials are used unchanged. The header keeps its
+   title (hidden visually) so md-header__title's flex-grow still pushes the
+   search and repo controls to the right; the drawer renders the ink logo
+   variant and its site-name text is collapsed via font-size: 0. */
+.md-header__topic {
+  visibility: hidden;
+}
+.md-nav--primary > .md-nav__title[for="__drawer"] {
+  font-size: 0;
+}
+.md-nav--primary > .md-nav__title[for="__drawer"] .md-logo {
+  width: auto;
+  height: 2.4rem;
+}
+.md-nav--primary > .md-nav__title[for="__drawer"] .md-logo img {
+  content: url("../assets/logo-hexagram-srdp-ink.png");
+  width: auto;
+  height: 2.4rem;
+}
+@media screen and (max-width: 76.1875em) {
+  .md-header__button.md-logo {
+    display: block;
+  }
+}
